@@ -1,44 +1,299 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DompetKeluarga — Anggaran Rumah Tangga</title>
-<meta name="description" content="DompetKeluarga: situs anggaran rumah tangga Keluarga Prasetyo di Jakarta. Pantau pemasukan, pengeluaran, anggaran, laporan, dan tabungan — semua tersimpan di perangkatmu.">
+<title>DompetKeluarga — The Miller Family Budget</title>
+<meta name="description" content="DompetKeluarga: the Miller family's household budget for November 2026 — income, spending, budgets, reports and savings plans, all in one place.">
 <link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
 </head>
 <body>
 <header class="site-header">
-  <div class="header-inner">
-    <a class="brand" href="#/dashboard">
-      <span class="brand-mark" aria-hidden="true">Rp</span>
-      <span class="brand-text"><strong>DompetKeluarga</strong><small class="tagline">Anggaran rumah tangga, rapi setiap bulan</small></span>
+  <div class="wrap header-inner">
+    <a class="brand" href="#/dashboard" aria-label="DompetKeluarga home">
+      <span class="brand-mark" aria-hidden="true">$</span>
+      <span class="brand-text">Dompet<span class="brand-accent">Keluarga</span></span>
     </a>
-    <nav class="site-nav" aria-label="Halaman utama">
-      <a class="nav-link" href="#/dashboard">Dashboard</a>
-      <a class="nav-link" href="#/transaksi">Transaksi</a>
-      <a class="nav-link" href="#/anggaran">Anggaran</a>
-      <a class="nav-link" href="#/laporan">Laporan</a>
-      <a class="nav-link" href="#/rencana">Rencana &amp; Tabungan</a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#/dashboard" data-route="dashboard">Dashboard</a>
+      <a href="#/transactions" data-route="transactions">Transactions</a>
+      <a href="#/budget" data-route="budget">Budget</a>
+      <a href="#/reports" data-route="reports">Reports</a>
+      <a href="#/plans" data-route="plans">Plans &amp; Savings</a>
     </nav>
+  </div>
+  <div class="wrap family-strip">
+    <strong>The Miller Family</strong>
+    <span class="dot" aria-hidden="true">·</span>
+    <span>Austin, Texas</span>
+    <span class="dot" aria-hidden="true">·</span>
+    <span>November 2026</span>
+    <span class="family-note">Family of four — Daniel, Maria, Sofia &amp; Leo</span>
   </div>
 </header>
 
-<main id="main" class="page">
-  <div id="view" class="view"></div>
+<main class="wrap">
+  <!-- ======================= DASHBOARD ======================= -->
+  <section class="page" id="page-dashboard" aria-label="Dashboard">
+    <h1>November at a glance</h1>
+    <p class="lede">Income, spending and savings for the Miller family — every number below is
+      calculated from the family's real transactions.</p>
+
+    <div class="alert" id="over-budget-alert" role="alert"></div>
+
+    <div class="stat-grid">
+      <article class="stat-card">
+        <h2>Income</h2>
+        <p class="stat-value" id="stat-income">$6,800</p>
+        <p class="stat-sub" id="stat-income-sub">Salary $6,200 + side work $600</p>
+      </article>
+      <article class="stat-card">
+        <h2>Spending</h2>
+        <p class="stat-value" id="stat-spending">$6,140</p>
+        <p class="stat-sub" id="stat-spending-sub">24 transactions in November</p>
+      </article>
+      <article class="stat-card">
+        <h2>Remaining</h2>
+        <p class="stat-value" id="stat-remaining">$660</p>
+        <p class="stat-sub" id="stat-remaining-sub">of $6,500 budgeted</p>
+      </article>
+      <article class="stat-card highlight">
+        <h2>Saved this month</h2>
+        <p class="stat-value" id="stat-saved">$520</p>
+        <p class="stat-sub" id="stat-saved-sub">7.6% of income — target 15%</p>
+      </article>
+    </div>
+
+    <div class="two-col">
+      <article class="panel">
+        <h2>Where did the money go?</h2>
+        <p class="panel-sub">November spending by category</p>
+        <div class="donut-wrap">
+          <div id="donut-chart" role="img" aria-label="Donut chart of November spending by category"></div>
+          <ul class="legend" id="donut-legend"></ul>
+        </div>
+      </article>
+
+      <article class="panel">
+        <h2>Budget progress</h2>
+        <p class="panel-sub">How much of each category budget is used</p>
+        <div id="dashboard-budget-list"></div>
+        <aside class="tip-box" aria-label="Money tip">
+          <h3>Money tip of the month</h3>
+          <p id="money-tip"></p>
+        </aside>
+        <p class="panel-link"><a href="#/budget">Manage the full budget →</a></p>
+      </article>
+    </div>
+
+    <article class="panel">
+      <h2>Recent transactions</h2>
+      <p class="panel-sub">The five latest November transactions</p>
+      <div class="table-scroll">
+        <table class="tx-table">
+          <thead>
+            <tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col" class="num">Amount</th></tr>
+          </thead>
+          <tbody id="recent-transactions"></tbody>
+        </table>
+      </div>
+      <p class="panel-link"><a href="#/transactions">See all transactions →</a></p>
+    </article>
+  </section>
+
+  <!-- ======================= TRANSACTIONS ======================= -->
+  <section class="page" id="page-transactions" aria-label="Transactions" hidden>
+    <h1>Transactions</h1>
+    <p class="lede">Every dollar the family spent, June through November 2026. Add, edit or
+      remove a transaction — the totals, the dashboard and the reports update at once.</p>
+
+    <article class="panel">
+      <h2>Add a transaction</h2>
+      <form id="add-tx-form" class="tx-form">
+        <label>
+          <span>Description</span>
+          <input type="text" id="tx-desc" required maxlength="80" placeholder="e.g. H-E-B Supermarket" autocomplete="off">
+        </label>
+        <label>
+          <span>Amount ($)</span>
+          <input type="number" id="tx-amount" required min="0.01" step="0.01" placeholder="0.00" inputmode="decimal">
+        </label>
+        <label>
+          <span>Category</span>
+          <select id="tx-category"></select>
+        </label>
+        <label>
+          <span>Date</span>
+          <input type="date" id="tx-date" required value="2026-11-26">
+        </label>
+        <button type="submit" class="btn" id="add-tx-btn">Add transaction</button>
+      </form>
+      <p class="form-note" id="add-tx-note" role="status"></p>
+    </article>
+
+    <article class="panel">
+      <h2>All transactions</h2>
+      <div class="filters">
+        <label>
+          <span>Month</span>
+          <select id="filter-month"></select>
+        </label>
+        <label>
+          <span>Category</span>
+          <select id="filter-category"></select>
+        </label>
+        <label class="filter-search">
+          <span>Search description</span>
+          <input type="search" id="tx-search" placeholder="Search, e.g. H-E-B" autocomplete="off">
+        </label>
+        <button type="button" class="btn btn-ghost" id="reset-filters">Reset filters</button>
+      </div>
+      <div class="table-scroll">
+        <table class="tx-table">
+          <thead>
+            <tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Category</th><th scope="col" class="num">Amount</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody id="tx-table-body"></tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colspan="3" id="tx-count-label">0 transactions</th>
+              <th scope="row" class="num" id="tx-total">$0.00</th>
+              <th></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="panel-sub" id="tx-empty-note" hidden>No transactions match these filters.</p>
+      <p class="panel-link"><button type="button" class="btn btn-ghost" id="reset-demo">Reset to sample data</button></p>
+    </article>
+  </section>
+
+  <!-- ======================= BUDGET ======================= -->
+  <section class="page" id="page-budget" aria-label="Budget" hidden>
+    <h1>Budget</h1>
+    <p class="lede">The family's monthly plan. Edit any category budget and the total updates
+      right away — and so does the money left over.</p>
+
+    <div class="stat-grid budget-summary">
+      <article class="stat-card">
+        <h2>Total budget</h2>
+        <p class="stat-value" id="budget-total">$6,500</p>
+        <p class="stat-sub">Planned spending for November</p>
+      </article>
+      <article class="stat-card">
+        <h2>Actually spent</h2>
+        <p class="stat-value" id="budget-spent">$6,140</p>
+        <p class="stat-sub" id="budget-spent-sub">94.5% of the budget used</p>
+      </article>
+      <article class="stat-card">
+        <h2>Left in the budget</h2>
+        <p class="stat-value" id="budget-left">$360</p>
+        <p class="stat-sub">Budget minus spending</p>
+      </article>
+    </div>
+
+    <article class="panel">
+      <h2>Budget by category</h2>
+      <p class="panel-sub">November spending against each category budget</p>
+      <div id="budget-list"></div>
+      <p class="form-note" id="budget-note" role="status"></p>
+    </article>
+  </section>
+
+  <!-- ======================= REPORTS ======================= -->
+  <section class="page" id="page-reports" aria-label="Reports" hidden>
+    <h1>Reports</h1>
+    <p class="lede">Six months of spending, added up from the family's own transactions —
+      nothing here is typed in by hand. The dashed line is the monthly income of $6,800.</p>
+
+    <article class="panel">
+      <h2>Spending vs. income — Jun–Nov 2026</h2>
+      <p class="panel-sub" id="reports-summary"></p>
+      <div id="monthly-chart" role="img" aria-label="Bar chart of monthly spending from June to November 2026 with a dashed income line"></div>
+      <div class="chart-key">
+        <span><i class="swatch bar-swatch" aria-hidden="true"></i> Monthly spending</span>
+        <span><i class="swatch line-swatch" aria-hidden="true"></i> Monthly income ($6,800)</span>
+      </div>
+      <div class="table-scroll">
+        <table class="tx-table">
+          <thead>
+            <tr><th scope="col">Month</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Income</th><th scope="col" class="num">Saved</th></tr>
+          </thead>
+          <tbody id="monthly-table"></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="panel">
+      <h2>Top spending categories — November</h2>
+      <p class="panel-sub">Where November's $6,140 went, biggest first</p>
+      <div id="reports-top-categories"></div>
+    </article>
+  </section>
+
+  <!-- ======================= PLANS & SAVINGS ======================= -->
+  <section class="page" id="page-plans" aria-label="Plans and savings" hidden>
+    <h1>Plans &amp; Savings</h1>
+    <p class="lede">The emergency fund, the savings goals, and a calculator that shows what
+      it takes to be ready for a rainy day.</p>
+
+    <div class="two-col">
+      <article class="panel">
+        <h2>Emergency fund calculator</h2>
+        <p class="panel-sub">How much should the family have set aside?</p>
+        <form id="emergency-form" class="calc-form">
+          <label>
+            <span>Average monthly spending ($)</span>
+            <input type="number" id="emergency-avg" min="0" step="1" required>
+          </label>
+          <fieldset class="months-picker">
+            <legend>Cover how many months?</legend>
+            <label><input type="radio" name="emergency-months" value="3" checked> 3 months</label>
+            <label><input type="radio" name="emergency-months" value="6"> 6 months</label>
+          </fieldset>
+          <button type="submit" class="btn" id="emergency-calc-btn">Calculate target</button>
+        </form>
+        <div class="calc-result" id="emergency-result" aria-live="polite"></div>
+      </article>
+
+      <article class="panel">
+        <h2>Make a deposit</h2>
+        <p class="panel-sub">Move money into the emergency fund or a savings goal.</p>
+        <form id="deposit-form" class="calc-form">
+          <label>
+            <span>Deposit into</span>
+            <select id="deposit-target"></select>
+          </label>
+          <label>
+            <span>Amount ($)</span>
+            <input type="number" id="deposit-amount" min="1" step="0.01" required placeholder="100.00" inputmode="decimal">
+          </label>
+          <button type="submit" class="btn" id="deposit-btn">Add deposit</button>
+        </form>
+        <p class="form-note" id="deposit-note" role="status"></p>
+        <div class="fund-box">
+          <h3>Emergency fund balance</h3>
+          <p class="fund-value" id="emergency-balance">$2,860</p>
+          <p class="stat-sub" id="emergency-balance-sub"></p>
+        </div>
+      </article>
+    </div>
+
+    <article class="panel">
+      <h2>Savings goals</h2>
+      <p class="panel-sub">What the family is saving for — deposits above move these bars</p>
+      <div id="goals-list"></div>
+    </article>
+  </section>
 </main>
 
 <footer class="site-footer">
-  <div class="footer-inner">
-    <p><strong>DompetKeluarga</strong> — contoh pembukuan Keluarga Prasetyo, Jakarta (ayah, ibu, 2 anak). Pemasukan Rp 12.500.000 per bulan. Semua perubahanmu tersimpan di perangkat ini saja, tidak dikirim ke mana pun.</p>
-    <p><button class="btn btn-small" type="button" id="reset-data">Kembalikan data contoh</button></p>
-    <p class="fineprint">Angka di situs ini adalah contoh pembukuan keluarga. Sesuaikan dengan keuanganmu sendiri sebelum dipakai sebagai patokan.</p>
+  <div class="wrap">
+    <p><strong>DompetKeluarga</strong> — a household budget site for the Miller family of Austin, Texas.
+      All data is stored only in this browser (localStorage); nothing is sent anywhere.</p>
+    <p class="footer-note">Sample data for November 2026. Income $6,800 · Budget $6,500 · Spent $6,140 · Saved $520.</p>
   </div>
 </footer>
-
-<script src="data.js"></script>
-<script src="charts.js"></script>
-<script src="views.js"></script>
-<script src="main.js"></script>
 </body>
 </html>
