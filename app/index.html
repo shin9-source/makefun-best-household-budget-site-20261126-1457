@@ -1,37 +1,41 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DompetKeluarga — Anggaran Rumah Tangga</title>
-<meta name="description" content="DompetKeluarga: situs anggaran rumah tangga Keluarga Prasetyo, Jakarta. Lacak pemasukan, pengeluaran, anggaran, dan tabungan — semua dalam Rupiah, tanpa akun.">
+<meta name="description" content="DompetKeluarga: situs anggaran rumah tangga Keluarga Prasetyo di Jakarta. Pantau pemasukan, pengeluaran, anggaran, laporan, dan tabungan — semua tersimpan di perangkatmu.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site-header">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">D</span>
-    <span class="brand-name">DompetKeluarga</span>
-    <span class="brand-tag">Anggaran rumah tangga, jelas dan terkendali</span>
+  <div class="header-inner">
+    <a class="brand" href="#/dashboard">
+      <span class="brand-mark" aria-hidden="true">Rp</span>
+      <span class="brand-text"><strong>DompetKeluarga</strong><small class="tagline">Anggaran rumah tangga, rapi setiap bulan</small></span>
+    </a>
+    <nav class="site-nav" aria-label="Halaman utama">
+      <a class="nav-link" href="#/dashboard">Dashboard</a>
+      <a class="nav-link" href="#/transaksi">Transaksi</a>
+      <a class="nav-link" href="#/anggaran">Anggaran</a>
+      <a class="nav-link" href="#/laporan">Laporan</a>
+      <a class="nav-link" href="#/rencana">Rencana &amp; Tabungan</a>
+    </nav>
   </div>
-  <nav class="main-nav" aria-label="Halaman utama">
-    <a class="nav-link" href="#/">Dashboard</a>
-    <a class="nav-link" href="#/transaksi">Transaksi</a>
-    <a class="nav-link" href="#/anggaran">Anggaran</a>
-    <a class="nav-link" href="#/laporan">Laporan</a>
-    <a class="nav-link" href="#/rencana">Rencana &amp; Tabungan</a>
-  </nav>
-  <label class="month-picker">Bulan
-    <select id="month-select" aria-label="Pilih bulan">
-      <option value="2026-10">Oktober 2026</option>
-      <option value="2026-11" selected>November 2026</option>
-    </select>
-  </label>
 </header>
-<main class="wrap" id="app"></main>
+
+<main id="main" class="page">
+  <div id="view" class="view"></div>
+</main>
+
 <footer class="site-footer">
-  <p>DompetKeluarga &middot; Data contoh Keluarga Prasetyo, Jakarta &middot; Semua data tersimpan di perangkat ini (localStorage), tidak dikirim ke mana pun.</p>
+  <div class="footer-inner">
+    <p><strong>DompetKeluarga</strong> — contoh pembukuan Keluarga Prasetyo, Jakarta (ayah, ibu, 2 anak). Pemasukan Rp 12.500.000 per bulan. Semua perubahanmu tersimpan di perangkat ini saja, tidak dikirim ke mana pun.</p>
+    <p><button class="btn btn-small" type="button" id="reset-data">Kembalikan data contoh</button></p>
+    <p class="fineprint">Angka di situs ini adalah contoh pembukuan keluarga. Sesuaikan dengan keuanganmu sendiri sebelum dipakai sebagai patokan.</p>
+  </div>
 </footer>
+
 <script src="data.js"></script>
 <script src="charts.js"></script>
 <script src="views.js"></script>

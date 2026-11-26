@@ -1,104 +1,124 @@
-// DompetKeluarga — charts.js
-// Pembangun grafik SVG murni (tanpa library): donut per kategori dan
-// bar per bulan. Semua angka dihitung dari data yang dilewatkan.
+"use strict";
+/* DompetKeluarga — charts.js
+   Semua grafik digambar sebagai SVG murni dari data, tanpa pustaka
+   dan tanpa gambar luar. Fungsi-fungsi di sini hanya mengembalikan
+   string SVG/HTML yang disisipkan views.js ke halaman. */
 
-(function () {
-  "use strict";
+var CHART_COLORS = ["#2e7d5b", "#2563eb", "#7c3aed", "#d97706", "#db2777", "#0891b2", "#4d7c0f", "#0f766e", "#64748b"];
 
-  function esc(s) {
-    return String(s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+/* Donut pembagian pengeluaran per kategori. */
+function donutChart(byCat, total) {
+  var size = 220;
+  var cx = size / 2;
+  var cy = size / 2;
+  var r = 82;
+  var stroke = 30;
+  var circ = 2 * Math.PI * r;
+  var offset = 0;
+  var parts = "";
+  var legend = "";
+  var i = 0;
+  var sorted = CATEGORIES.slice().sort(function (a, b) {
+    return (byCat[b.id] || 0) - (byCat[a.id] || 0);
+  });
+  for (var k = 0; k < sorted.length; k++) {
+    var c = sorted[k];
+    var val = byCat[c.id] || 0;
+    if (val <= 0 || total <= 0) continue;
+    var frac = val / total;
+    var len = frac * circ;
+    var gap = frac > 0.985 ? 0 : 2;
+    parts += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + c.color + '" stroke-width="' + stroke + '" stroke-dasharray="' + Math.max(len - gap, 1).toFixed(1) + " " + (circ - Math.max(len - gap, 1)).toFixed(1) + '" stroke-dashoffset="' + (-offset).toFixed(1) + '" />';
+    offset += len;
+    i++;
   }
-
-  // Donut: parts = [{ label, value, color }]. Mengembalikan string SVG.
-  function donutSVG(parts, size, thickness) {
-    size = size || 220;
-    thickness = thickness || 34;
-    var cx = size / 2, cy = size / 2;
-    var r = (size - thickness) / 2 - 2;
-    var total = 0;
-    for (var i = 0; i < parts.length; i++) total += parts[i].value;
-    if (total <= 0) {
-      return '<svg class="chart-svg" viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="Belum ada pengeluaran">' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#e7dfcf" stroke-width="' + thickness + '"/>' +
-        '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" class="donut-center">Rp 0</text></svg>';
-    }
-    var out = '<svg class="chart-svg" viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="Pembagian pengeluaran per kategori">';
-    var startAngle = -Math.PI / 2;
-    for (var j = 0; j < parts.length; j++) {
-      var p = parts[j];
-      if (p.value <= 0) continue;
-      var frac = p.value / total;
-      var endAngle = startAngle + frac * Math.PI * 2;
-      var large = frac > 0.5 ? 1 : 0;
-      var x1 = cx + r * Math.cos(startAngle), y1 = cy + r * Math.sin(startAngle);
-      var x2 = cx + r * Math.cos(endAngle), y2 = cy + r * Math.sin(endAngle);
-      // Celah tipis antar irisan agar terbaca.
-      var gap = 0.012;
-      var a1 = startAngle + gap, a2 = endAngle - gap;
-      if (a2 <= a1) { a1 = startAngle; a2 = endAngle; }
-      var gx1 = cx + r * Math.cos(a1), gy1 = cy + r * Math.sin(a1);
-      var gx2 = cx + r * Math.cos(a2), gy2 = cy + r * Math.sin(a2);
-      out += '<path d="M ' + gx1.toFixed(2) + ' ' + gy1.toFixed(2) +
-        ' A ' + r + ' ' + r + ' 0 ' + large + ' 1 ' + gx2.toFixed(2) + ' ' + gy2.toFixed(2) +
-        '" fill="none" stroke="' + p.color + '" stroke-width="' + thickness + '">' +
-        '<title>' + esc(p.label) + ': ' + esc(window.DK.formatIDR(p.value)) + '</title></path>';
-      startAngle = endAngle;
-    }
-    out += "</svg>";
-    return out;
+  var svg = '<svg class="donut" viewBox="0 0 ' + size + " " + size + '" role="img" aria-label="Diagram lingkaran pembagian pengeluaran per kategori">' +
+    '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#e8e4db" stroke-width="' + stroke + '" />' +
+    parts +
+    '<text x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle" class="donut-total">' + fmtShort(total) + '</text>' +
+    '<text x="' + cx + '" y="' + (cy + 18) + '" text-anchor="middle" class="donut-label">Total belanja</text>' +
+    "</svg>";
+  for (var j = 0; j < sorted.length; j++) {
+    var c2 = sorted[j];
+    var v2 = byCat[c2.id] || 0;
+    if (v2 <= 0) continue;
+    legend += '<li><span class="dot" style="background:' + c2.color + '"></span>' +
+      '<span class="leg-name">' + escHtml(c2.name) + '</span>' +
+      '<span class="leg-val">' + fmtIDR(v2) + " · " + fmtPct(total > 0 ? (v2 / total) * 100 : 0) + "</span></li>";
   }
+  return '<div class="donut-wrap">' + svg + '<ul class="legend">' + legend + "</ul></div>";
+}
 
-  // Bar chart: rows = [{ label, spent, income }]. Garis putus-putus
-  // menandai pemasukan bulanan agar pengeluaran bisa dibandingkan.
-  function barsSVG(rows, width, height) {
-    width = width || 640;
-    height = height || 260;
-    var padL = 52, padR = 12, padT = 18, padB = 30;
-    var maxV = 0;
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].spent > maxV) maxV = rows[i].spent;
-      if (rows[i].income > maxV) maxV = rows[i].income;
-    }
-    if (maxV <= 0) maxV = 1;
-    maxV = maxV * 1.08;
-    var plotW = width - padL - padR, plotH = height - padT - padB;
-    function y(v) { return padT + plotH - (v / maxV) * plotH; }
-    var out = '<svg class="chart-svg bars" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Pengeluaran per bulan selama enam bulan">';
-    // Garis grid + label sumbu.
-    var steps = 4;
-    for (var g = 0; g <= steps; g++) {
-      var gv = (maxV / 1.08) * g / steps;
-      var gy = y(gv);
-      out += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (width - padR) + '" y2="' + gy.toFixed(1) + '" class="grid-line"/>' +
-        '<text x="' + (padL - 6) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" class="axis-label">' +
-        window.DK.formatShort(gv) + '</text>';
-    }
-    // Garis pemasukan: label di kiri agar tidak menabrak nilai batang Nov.
-    var iy = y(rows[0].income);
-    out += '<line x1="' + padL + '" y1="' + iy.toFixed(1) + '" x2="' + (width - padR) + '" y2="' + iy.toFixed(1) + '" class="income-line"/>' +
-      '<text x="' + (padL + 4) + '" y="' + (iy - 5).toFixed(1) + '" text-anchor="start" class="income-label">Pemasukan ' +
-      window.DK.formatShort(rows[0].income) + '</text>';
-    // Batang.
-    var slot = plotW / rows.length;
-    var barW = Math.min(56, slot * 0.58);
-    for (var b = 0; b < rows.length; b++) {
-      var bx = padL + slot * b + (slot - barW) / 2;
-      var by = y(rows[b].spent);
-      var bh = Math.max(2, padT + plotH - by);
-      var over = rows[b].spent > rows[b].income;
-      out += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) +
-        '" rx="5" class="' + (over ? "bar-over" : "bar-ok") + '">' +
-        '<title>' + esc(rows[b].label) + ': ' + esc(window.DK.formatIDR(rows[b].spent)) + '</title></rect>' +
-        '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (by - 6).toFixed(1) + '" text-anchor="middle" class="bar-value">' +
-        window.DK.formatShort(rows[b].spent) + '</text>' +
-        '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (height - 10) + '" text-anchor="middle" class="axis-label">' +
-        esc(rows[b].label) + '</text>';
-    }
-    out += "</svg>";
-    return out;
+/* Bar chart 6 bulan + garis pemasukan. Label garis ditaruh di ujung kiri,
+   di atas garis, jauh dari angka di atas batang. */
+function barChart(series, income) {
+  var w = 640;
+  var h = 300;
+  var padL = 68;
+  var padR = 12;
+  var padT = 30;
+  var padB = 30;
+  var maxVal = income;
+  for (var i = 0; i < series.length; i++) if (series[i].total > maxVal) maxVal = series[i].total;
+  maxVal = Math.ceil(maxVal / 1000000) * 1000000;
+  var plotW = w - padL - padR;
+  var plotH = h - padT - padB;
+  function yOf(v) { return padT + plotH - (v / maxVal) * plotH; }
+  var slot = plotW / series.length;
+  var barW = Math.min(56, slot * 0.58);
+  var out = "";
+  var gridVals = [0, maxVal / 2, maxVal];
+  for (var g = 0; g < gridVals.length; g++) {
+    var gv = gridVals[g];
+    var gy = yOf(gv);
+    out += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + gy.toFixed(1) + '" class="grid" />';
+    out += '<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" class="axis">' + fmtShort(gv) + "</text>";
   }
+  var lineY = yOf(income);
+  out += '<line x1="' + padL + '" y1="' + lineY.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + lineY.toFixed(1) + '" class="income-line" />';
+  /* Label garis pemasukan TIDAK ditulis di dalam SVG: ia hidup sebagai
+     legenda HTML di atas grafik, supaya tidak pernah menabrak angka
+     batang. Angka batang ditulis di DALAM batang (putih di batang
+     November yang gelap, tinta di batang lain yang terang). */
+  for (var b = 0; b < series.length; b++) {
+    var s = series[b];
+    var cx = padL + slot * b + slot / 2;
+    var top = yOf(s.total);
+    var isLast = b === series.length - 1;
+    out += '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + barW + '" height="' + (yOf(0) - top).toFixed(1) + '" rx="5" class="' + (isLast ? "bar bar-now" : "bar") + '" />';
+    /* Label singkat tanpa "Rp" (sumbu sudah berlabel Rp) supaya muat
+       di dalam lebar batang; posisi 22 unit di bawah tepi atas. */
+    var shortVal = (Math.round((s.total / 1000000) * 10) / 10).toString().replace(".", ",") + " jt";
+    out += '<text x="' + cx.toFixed(1) + '" y="' + (top + 22).toFixed(1) + '" text-anchor="middle" class="' + (isLast ? "bar-val bar-val-now" : "bar-val") + '">' + shortVal + "</text>";
+    out += '<text x="' + cx.toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" class="axis">' + escHtml(s.label) + "</text>";
+  }
+  return '<svg class="barchart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Grafik batang pengeluaran enam bulan terakhir">' + out + "</svg>";
+}
 
-  window.DKCharts = { donutSVG: donutSVG, barsSVG: barsSVG };
-})();
+/* Bilah progres pemakaian anggaran satu kategori. */
+function budgetBar(spent, limit) {
+  var pct = limit > 0 ? (spent / limit) * 100 : 0;
+  var shown = Math.min(pct, 100);
+  var cls = pct > 100 ? "over" : pct > 85 ? "warn" : "ok";
+  return '<div class="pbar ' + cls + '" role="img" aria-label="Terpakai ' + fmtPct(pct) + ' dari anggaran">' +
+    '<div class="pbar-fill" style="width:' + shown.toFixed(1) + '%"></div></div>' +
+    '<div class="pbar-text"><span>' + fmtIDR(spent) + " dari " + fmtIDR(limit) + "</span><span>" + fmtPct(pct) + "</span></div>";
+}
+
+/* Bilah progres target tabungan. */
+function goalBar(saved, target, color) {
+  var pct = target > 0 ? (saved / target) * 100 : 0;
+  var shown = Math.min(pct, 100);
+  return '<div class="pbar goal"><div class="pbar-fill" style="width:' + shown.toFixed(1) + "%;background:" + color + '"></div></div>' +
+    '<div class="pbar-text"><span>' + fmtIDR(saved) + " dari " + fmtIDR(target) + "</span><span>" + fmtPct(pct) + "</span></div>";
+}
+
+/* Dua bilah berdampingan: target 50/30/20 lawan realisasi. */
+function splitCompareRow(label, targetPct, realPct, targetRp, realRp, color) {
+  return '<div class="split-row">' +
+    '<div class="split-label">' + escHtml(label) + "</div>" +
+    '<div class="split-bars">' +
+    '<div class="split-line"><span class="split-tag">Target ' + targetPct + '%</span><div class="pbar"><div class="pbar-fill" style="width:' + targetPct + "%;background:#b9b2a4" + '"></div></div><span class="split-val">' + fmtIDR(targetRp) + "</span></div>" +
+    '<div class="split-line"><span class="split-tag">Nyata ' + fmtPct(realPct) + '</span><div class="pbar"><div class="pbar-fill" style="width:' + Math.min(realPct, 100).toFixed(1) + "%;background:" + color + '"></div></div><span class="split-val">' + fmtIDR(realRp) + "</span></div>" +
+    "</div></div>";
+}

@@ -1,288 +1,268 @@
-// DompetKeluarga — data.js
-// Seed data + store localStorage + format Rupiah + util bulan.
-// Semua angka berasal dari data keluarga contoh di bawah; tidak ada
-// angka yang dibuat saat jalan (tanpa Date.now / Math.random).
+"use strict";
+/* DompetKeluarga — data.js
+   Satu-satunya sumber data situs: keluarga, kategori + anggaran,
+   transaksi contoh Oktober–November 2026, target tabungan, dan
+   penyimpanan lokal. Tidak ada data yang diambil dari luar. */
 
-(function () {
-  "use strict";
+var DK_STORAGE_KEY = "dompetkeluarga-v1";
 
-  var STORE_KEY = "dompetkeluarga-v1";
+var FAMILY = {
+  name: "Keluarga Prasetyo",
+  city: "Jakarta",
+  members: "Ayah, Ibu, dan 2 anak",
+  income: 12500000,
+  monthLabel: "November 2026",
+  monthKey: "2026-11"
+};
 
-  // Kategori anggaran, lengkap dengan warna untuk grafik dan batas
-  // bulanan November 2026. Total anggaran: Rp 12.000.000.
-  var CATEGORIES = [
-    { id: "belanja",    name: "Belanja Harian",   color: "#2e7d4f", kind: "need" },
-    { id: "listrik",    name: "Listrik & Air",    color: "#0e7490", kind: "need" },
-    { id: "transport",  name: "Transport",        color: "#b45309", kind: "need" },
-    { id: "pendidikan", name: "Pendidikan Anak",  color: "#4d7c0f", kind: "need" },
-    { id: "kesehatan",  name: "Kesehatan",        color: "#be185d", kind: "need" },
-    { id: "cicilan",    name: "Cicilan Motor",    color: "#6d28d9", kind: "need" },
-    { id: "hiburan",    name: "Hiburan & Jajan",  color: "#d97706", kind: "want" },
-    { id: "tabungan",   name: "Tabungan",         color: "#1d4ed8", kind: "save" },
-    { id: "darurat",    name: "Dana Darurat",     color: "#0f766e", kind: "save" },
-    { id: "lain",       name: "Lain-lain",        color: "#78716c", kind: "need" }
-  ];
+var CATEGORIES = [
+  { id: "belanja",    name: "Belanja Harian", budget: 2800000, color: "#2e7d5b", note: "Pasar, supermarket, kebutuhan dapur" },
+  { id: "transport",  name: "Transport",      budget: 1500000, color: "#2563eb", note: "Bensin, tol, parkir, ojek" },
+  { id: "tagihan",    name: "Tagihan",        budget: 2200000, color: "#7c3aed", note: "Listrik, air, internet, iuran" },
+  { id: "makan",      name: "Makan di Luar",  budget: 1200000, color: "#d97706", note: "Resto, makan siang, jajan" },
+  { id: "hiburan",    name: "Hiburan",        budget: 800000,  color: "#db2777", note: "Streaming, bioskop, rekreasi" },
+  { id: "kesehatan",  name: "Kesehatan",      budget: 700000,  color: "#0891b2", note: "Dokter, apotek, vitamin" },
+  { id: "pendidikan", name: "Pendidikan",     budget: 1500000, color: "#4d7c0f", note: "SPP, les, buku" },
+  { id: "tabungan",   name: "Tabungan",       budget: 1000000, color: "#0f766e", note: "Setoran tabungan bulanan" },
+  { id: "lainnya",    name: "Lainnya",        budget: 300000,  color: "#64748b", note: "Keperluan lain-lain" }
+];
 
-  var BUDGETS = {
-    belanja: 2800000, listrik: 850000, transport: 1200000,
-    pendidikan: 1500000, kesehatan: 600000, cicilan: 1100000,
-    hiburan: 700000, tabungan: 2000000, darurat: 750000, lain: 500000
+function categoryById(id) {
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    if (CATEGORIES[i].id === id) return CATEGORIES[i];
+  }
+  return null;
+}
+
+function totalBudget() {
+  var sum = 0;
+  for (var i = 0; i < CATEGORIES.length; i++) sum += CATEGORIES[i].budget;
+  return sum;
+}
+
+/* Riwayat pengeluaran bulanan Juni–September 2026 (bulan yang sudah lewat,
+   dicatat dari pembukuan keluarga). Oktober dan November dihitung langsung
+   dari daftar transaksi di bawah supaya angkanya selalu konsisten. */
+var MONTHLY_HISTORY = [
+  { key: "2026-06", label: "Jun 2026", total: 9850000 },
+  { key: "2026-07", label: "Jul 2026", total: 10400000 },
+  { key: "2026-08", label: "Agu 2026", total: 10150000 },
+  { key: "2026-09", label: "Sep 2026", total: 10900000 }
+];
+
+var MONTH_LABELS = {
+  "2026-06": "Juni 2026", "2026-07": "Juli 2026", "2026-08": "Agustus 2026",
+  "2026-09": "September 2026", "2026-10": "Oktober 2026", "2026-11": "November 2026"
+};
+
+/* Transaksi contoh. Oktober: 16 transaksi, total Rp 10.230.000.
+   November: 24 transaksi, total Rp 11.570.000. */
+var SEED_TRANSACTIONS = [
+  /* ---- Oktober 2026 (16 transaksi, Rp 10.230.000) ---- */
+  { id: "okt-01", date: "2026-10-01", desc: "Setoran tabungan bulanan", cat: "tabungan", amount: 1000000 },
+  { id: "okt-02", date: "2026-10-02", desc: "Belanja mingguan pasar", cat: "belanja", amount: 700000 },
+  { id: "okt-03", date: "2026-10-03", desc: "SPP sekolah anak", cat: "pendidikan", amount: 1400000 },
+  { id: "okt-04", date: "2026-10-05", desc: "Listrik PLN", cat: "tagihan", amount: 700000 },
+  { id: "okt-05", date: "2026-10-06", desc: "Bensin mobil", cat: "transport", amount: 800000 },
+  { id: "okt-06", date: "2026-10-08", desc: "Makan keluarga di resto", cat: "makan", amount: 500000 },
+  { id: "okt-07", date: "2026-10-09", desc: "Belanja bulanan supermarket", cat: "belanja", amount: 650000 },
+  { id: "okt-08", date: "2026-10-10", desc: "Air PDAM + internet", cat: "tagihan", amount: 550000 },
+  { id: "okt-09", date: "2026-10-12", desc: "Apotek dan vitamin", cat: "kesehatan", amount: 390000 },
+  { id: "okt-10", date: "2026-10-14", desc: "Langganan streaming + bioskop", cat: "hiburan", amount: 490000 },
+  { id: "okt-11", date: "2026-10-16", desc: "Belanja mingguan pasar", cat: "belanja", amount: 600000 },
+  { id: "okt-12", date: "2026-10-17", desc: "Iuran RT + keamanan lingkungan", cat: "tagihan", amount: 800000 },
+  { id: "okt-13", date: "2026-10-20", desc: "Bensin + tol", cat: "transport", amount: 500000 },
+  { id: "okt-14", date: "2026-10-21", desc: "Makan malam keluarga", cat: "makan", amount: 450000 },
+  { id: "okt-15", date: "2026-10-23", desc: "Belanja mingguan pasar", cat: "belanja", amount: 650000 },
+  { id: "okt-16", date: "2026-10-26", desc: "Pulsa darurat", cat: "lainnya", amount: 50000 },
+
+  /* ---- November 2026 (24 transaksi, Rp 11.570.000) ---- */
+  { id: "nov-01", date: "2026-11-01", desc: "Setoran tabungan bulanan", cat: "tabungan", amount: 1000000 },
+  { id: "nov-02", date: "2026-11-02", desc: "Belanja mingguan Pasar Minggu", cat: "belanja", amount: 620000 },
+  { id: "nov-03", date: "2026-11-04", desc: "SPP sekolah anak", cat: "pendidikan", amount: 1100000 },
+  { id: "nov-04", date: "2026-11-05", desc: "Listrik PLN", cat: "tagihan", amount: 780000 },
+  { id: "nov-05", date: "2026-11-05", desc: "Isi bensin mobil", cat: "transport", amount: 450000 },
+  { id: "nov-06", date: "2026-11-06", desc: "Air PDAM", cat: "tagihan", amount: 210000 },
+  { id: "nov-07", date: "2026-11-07", desc: "Belanja bulanan supermarket", cat: "belanja", amount: 850000 },
+  { id: "nov-08", date: "2026-11-08", desc: "Makan keluarga di resto", cat: "makan", amount: 420000 },
+  { id: "nov-09", date: "2026-11-09", desc: "Langganan streaming", cat: "hiburan", amount: 170000 },
+  { id: "nov-10", date: "2026-11-10", desc: "Internet rumah", cat: "tagihan", amount: 560000 },
+  { id: "nov-11", date: "2026-11-11", desc: "Apotek dan vitamin", cat: "kesehatan", amount: 230000 },
+  { id: "nov-12", date: "2026-11-12", desc: "Tol + parkir", cat: "transport", amount: 320000 },
+  { id: "nov-13", date: "2026-11-13", desc: "Belanja mingguan pasar", cat: "belanja", amount: 540000 },
+  { id: "nov-14", date: "2026-11-14", desc: "Kado ulang tahun tetangga", cat: "lainnya", amount: 250000 },
+  { id: "nov-15", date: "2026-11-15", desc: "Makan siang kantor dan jajan", cat: "makan", amount: 280000 },
+  { id: "nov-16", date: "2026-11-16", desc: "Nonton bioskop keluarga", cat: "hiburan", amount: 450000 },
+  { id: "nov-17", date: "2026-11-17", desc: "Iuran RT + keamanan lingkungan", cat: "tagihan", amount: 600000 },
+  { id: "nov-18", date: "2026-11-18", desc: "Les matematika dan buku", cat: "pendidikan", amount: 350000 },
+  { id: "nov-19", date: "2026-11-19", desc: "Bensin mobil", cat: "transport", amount: 380000 },
+  { id: "nov-20", date: "2026-11-20", desc: "Belanja mingguan + daging", cat: "belanja", amount: 590000 },
+  { id: "nov-21", date: "2026-11-21", desc: "Periksa dokter anak", cat: "kesehatan", amount: 450000 },
+  { id: "nov-22", date: "2026-11-22", desc: "Makan malam keluarga", cat: "makan", amount: 350000 },
+  { id: "nov-23", date: "2026-11-24", desc: "Ojek online", cat: "transport", amount: 270000 },
+  { id: "nov-24", date: "2026-11-26", desc: "Belanja mingguan pasar", cat: "belanja", amount: 350000 }
+];
+
+/* Tiga target tabungan keluarga. */
+var SEED_GOALS = [
+  { id: "darurat", name: "Dana Darurat", desc: "Cadangan bila ada kebutuhan mendadak atau pemasukan berhenti.", target: 30000000, saved: 12500000, color: "#0f766e" },
+  { id: "liburan", name: "Liburan Keluarga ke Bandung", desc: "Liburan akhir tahun: penginapan, makan, dan tiket wisata.", target: 8000000, saved: 3200000, color: "#2563eb" },
+  { id: "motor", name: "DP Motor Baru", desc: "Uang muka motor untuk antar-jemput anak sekolah.", target: 15000000, saved: 6750000, color: "#d97706" }
+];
+
+/* ---- Status aplikasi (disimpan di localStorage) ---- */
+
+function defaultBudgets() {
+  var b = {};
+  for (var i = 0; i < CATEGORIES.length; i++) b[CATEGORIES[i].id] = CATEGORIES[i].budget;
+  return b;
+}
+
+function cloneSeed() {
+  return {
+    transactions: SEED_TRANSACTIONS.map(function (t) {
+      return { id: t.id, date: t.date, desc: t.desc, cat: t.cat, amount: t.amount };
+    }),
+    budgets: defaultBudgets(),
+    goals: SEED_GOALS.map(function (g) {
+      return { id: g.id, name: g.name, desc: g.desc, target: g.target, saved: g.saved, color: g.color };
+    })
   };
+}
 
-  // Pemasukan bulanan keluarga (tetap tiap bulan pada contoh ini).
-  var INCOME = [
-    { source: "Gaji Ayah", amount: 8000000 },
-    { source: "Usaha Ibu", amount: 4500000 }
-  ];
-
-  var MONTHS = [
-    { id: "2026-10", label: "Oktober 2026" },
-    { id: "2026-11", label: "November 2026" }
-  ];
-
-  // Ringkasan pengeluaran 6 bulan terakhir (Juni–September adalah
-  // ringkasan bulanan keluarga; Oktober–November sama dengan jumlah
-  // transaksi di bawah). Pemasukan tiap bulan Rp 12.500.000.
-  var MONTHLY_HISTORY = [
-    { month: "2026-06", label: "Jun", spent: 10200000, income: 12500000 },
-    { month: "2026-07", label: "Jul", spent: 10650000, income: 12500000 },
-    { month: "2026-08", label: "Agu", spent: 10400000, income: 12500000 },
-    { month: "2026-09", label: "Sep", spent: 11100000, income: 12500000 },
-    { month: "2026-10", label: "Okt", spent: 10230000, income: 12500000 },
-    { month: "2026-11", label: "Nov", spent: 11570000, income: 12500000 }
-  ];
-
-  // Target tabungan keluarga.
-  var GOALS = [
-    { id: "g-darurat", name: "Dana Darurat", desc: "Jaring pengaman keluarga untuk 3 bulan pengeluaran.", target: 30000000, saved: 18500000 },
-    { id: "g-liburan", name: "Liburan Keluarga", desc: "Liburan akhir tahun ke Yogyakarta, 4 orang.", target: 8000000, saved: 3200000 },
-    { id: "g-motor", name: "DP Motor Baru", desc: "Uang muka motor baru pengganti motor lama.", target: 5000000, saved: 1750000 }
-  ];
-
-  // Transaksi seed. Jumlah per kategori per bulan sudah dihitung agar
-  // sama dengan ringkasan: November total Rp 11.570.000, Oktober
-  // total Rp 10.230.000. Belanja Harian November Rp 2.950.000,
-  // melewati anggarannya Rp 2.800.000.
-  var SEED_TRANSACTIONS = [
-    // ---- Oktober 2026 ----
-    { id: "t001", date: "2026-10-03", desc: "Pasar Minggu — sayur, ayam & buah", cat: "belanja", amount: 640000 },
-    { id: "t002", date: "2026-10-04", desc: "Token PLN", cat: "listrik", amount: 520000 },
-    { id: "t003", date: "2026-10-05", desc: "Bensin Pertalite", cat: "transport", amount: 300000 },
-    { id: "t004", date: "2026-10-06", desc: "BPJS Kesehatan", cat: "kesehatan", amount: 150000 },
-    { id: "t005", date: "2026-10-10", desc: "Indomaret — susu, telur & dapur", cat: "belanja", amount: 580000 },
-    { id: "t006", date: "2026-10-11", desc: "PDAM", cat: "listrik", amount: 300000 },
-    { id: "t007", date: "2026-10-12", desc: "GoPay — ojek online", cat: "transport", amount: 240000 },
-    { id: "t008", date: "2026-10-15", desc: "SPP sekolah anak", cat: "pendidikan", amount: 1200000 },
-    { id: "t009", date: "2026-10-17", desc: "Pasar Minggu — belanja mingguan", cat: "belanja", amount: 720000 },
-    { id: "t010", date: "2026-10-19", desc: "Bensin Pertalite", cat: "transport", amount: 300000 },
-    { id: "t011", date: "2026-10-24", desc: "Alfamart — beras & kebutuhan dapur", cat: "belanja", amount: 700000 },
-    { id: "t012", date: "2026-10-26", desc: "Cicilan motor", cat: "cicilan", amount: 1100000 },
-    { id: "t013", date: "2026-10-27", desc: "Setoran tabungan", cat: "tabungan", amount: 1800000 },
-    { id: "t014", date: "2026-10-28", desc: "Setoran dana darurat", cat: "darurat", amount: 750000 },
-    { id: "t015", date: "2026-10-29", desc: "Nonton bioskop & jajan keluarga", cat: "hiburan", amount: 590000 },
-    { id: "t016", date: "2026-10-30", desc: "Pulsa & paket data", cat: "lain", amount: 340000 },
-    // ---- November 2026 ----
-    { id: "t017", date: "2026-11-01", desc: "Setoran tabungan", cat: "tabungan", amount: 2000000 },
-    { id: "t018", date: "2026-11-01", desc: "Setoran dana darurat", cat: "darurat", amount: 750000 },
-    { id: "t019", date: "2026-11-01", desc: "SPP sekolah anak", cat: "pendidikan", amount: 1200000 },
-    { id: "t020", date: "2026-11-02", desc: "Pasar Minggu — sayur, ayam & buah", cat: "belanja", amount: 500000 },
-    { id: "t021", date: "2026-11-03", desc: "Token PLN", cat: "listrik", amount: 500000 },
-    { id: "t022", date: "2026-11-04", desc: "Bensin Pertalite", cat: "transport", amount: 300000 },
-    { id: "t023", date: "2026-11-05", desc: "Indomaret — susu, telur & dapur", cat: "belanja", amount: 420000 },
-    { id: "t024", date: "2026-11-05", desc: "Cicilan motor", cat: "cicilan", amount: 1100000 },
-    { id: "t025", date: "2026-11-06", desc: "BPJS Kesehatan", cat: "kesehatan", amount: 150000 },
-    { id: "t026", date: "2026-11-08", desc: "Pasar Minggu — ikan & lauk", cat: "belanja", amount: 380000 },
-    { id: "t027", date: "2026-11-08", desc: "Nonton bioskop keluarga", cat: "hiburan", amount: 240000 },
-    { id: "t028", date: "2026-11-10", desc: "PDAM", cat: "listrik", amount: 280000 },
-    { id: "t029", date: "2026-11-11", desc: "GoPay — ojek online", cat: "transport", amount: 180000 },
-    { id: "t030", date: "2026-11-12", desc: "Tokopedia — beras 10 kg & minyak", cat: "belanja", amount: 610000 },
-    { id: "t031", date: "2026-11-15", desc: "Jajan anak & kopi", cat: "hiburan", amount: 160000 },
-    { id: "t032", date: "2026-11-16", desc: "Apotek — vitamin & obat", cat: "kesehatan", amount: 145000 },
-    { id: "t033", date: "2026-11-18", desc: "Bensin Pertalite", cat: "transport", amount: 300000 },
-    { id: "t034", date: "2026-11-19", desc: "Pasar Minggu — belanja mingguan", cat: "belanja", amount: 540000 },
-    { id: "t035", date: "2026-11-20", desc: "Buku & les bahasa Inggris", cat: "pendidikan", amount: 300000 },
-    { id: "t036", date: "2026-11-22", desc: "Langganan streaming & jajan", cat: "hiburan", amount: 240000 },
-    { id: "t037", date: "2026-11-23", desc: "Periksa gigi anak", cat: "kesehatan", amount: 125000 },
-    { id: "t038", date: "2026-11-24", desc: "Alfamart — kebutuhan dapur", cat: "belanja", amount: 500000 },
-    { id: "t039", date: "2026-11-25", desc: "Servis motor & parkir", cat: "transport", amount: 270000 },
-    { id: "t040", date: "2026-11-26", desc: "Pulsa, paket data & perbaikan kran", cat: "lain", amount: 380000 }
-  ];
-
-  // ---------- util ----------
-
-  function formatIDR(n) {
-    var v = Math.round(Number(n) || 0);
-    var s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return (v < 0 ? "-Rp " : "Rp ") + s;
+function loadState() {
+  try {
+    var raw = window.localStorage.getItem(DK_STORAGE_KEY);
+    if (!raw) return cloneSeed();
+    var data = JSON.parse(raw);
+    if (!data || !data.transactions || !data.budgets || !data.goals) return cloneSeed();
+    return data;
+  } catch (e) {
+    return cloneSeed();
   }
+}
 
-  function formatShort(n) {
-    var v = Number(n) || 0;
-    if (v >= 1000000) return "Rp " + (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1).replace(".", ",") + " jt";
-    if (v >= 1000) return "Rp " + Math.round(v / 1000) + " rb";
-    return formatIDR(v);
+function saveState(state) {
+  try {
+    window.localStorage.setItem(DK_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    /* Penyimpanan penuh atau diblokir: situs tetap jalan untuk sesi ini. */
   }
+}
 
-  function monthOf(dateStr) { return String(dateStr).slice(0, 7); }
+function resetState() {
+  try { window.localStorage.removeItem(DK_STORAGE_KEY); } catch (e) {}
+  return cloneSeed();
+}
 
-  function monthLabel(monthId) {
-    for (var i = 0; i < MONTHS.length; i++) {
-      if (MONTHS[i].id === monthId) return MONTHS[i].label;
-    }
-    return monthId;
+/* ---- Hitung-hitungan ---- */
+
+function monthKeyOf(dateStr) {
+  return dateStr.slice(0, 7);
+}
+
+function transactionsInMonth(state, monthKey) {
+  var out = [];
+  for (var i = 0; i < state.transactions.length; i++) {
+    if (monthKeyOf(state.transactions[i].date) === monthKey) out.push(state.transactions[i]);
   }
+  out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  return out;
+}
 
-  function categoryById(id) {
-    for (var i = 0; i < CATEGORIES.length; i++) {
-      if (CATEGORIES[i].id === id) return CATEGORIES[i];
-    }
-    return { id: id, name: id, color: "#78716c", kind: "need" };
+function sumAmounts(list) {
+  var sum = 0;
+  for (var i = 0; i < list.length; i++) sum += list[i].amount;
+  return sum;
+}
+
+function totalsByCategory(list) {
+  var byCat = {};
+  for (var i = 0; i < CATEGORIES.length; i++) byCat[CATEGORIES[i].id] = 0;
+  for (var j = 0; j < list.length; j++) {
+    if (byCat[list[j].cat] === undefined) byCat[list[j].cat] = 0;
+    byCat[list[j].cat] += list[j].amount;
   }
+  return byCat;
+}
 
-  function totalIncome() {
-    var s = 0;
-    for (var i = 0; i < INCOME.length; i++) s += INCOME[i].amount;
-    return s;
-  }
-
-  function totalBudget() {
-    var s = 0;
-    for (var k in BUDGETS) s += BUDGETS[k];
-    return s;
-  }
-
-  // ---------- store ----------
-
-  function seedState() {
-    return {
-      transactions: SEED_TRANSACTIONS.slice(),
-      budgets: Object.assign({}, BUDGETS),
-      goals: GOALS.map(function (g) { return Object.assign({}, g); }),
-      nextId: 100
-    };
-  }
-
-  function loadState() {
-    try {
-      var raw = window.localStorage.getItem(STORE_KEY);
-      if (!raw) {
-        var fresh = seedState();
-        saveState(fresh);
-        return fresh;
-      }
-      var parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.transactions) || !parsed.budgets) {
-        var reseeded = seedState();
-        saveState(reseeded);
-        return reseeded;
-      }
-      if (!parsed.goals) parsed.goals = GOALS.map(function (g) { return Object.assign({}, g); });
-      if (!parsed.nextId) parsed.nextId = 100;
-      return parsed;
-    } catch (e) {
-      return seedState();
-    }
-  }
-
-  function saveState(state) {
-    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
-  }
-
-  function resetState() {
-    var fresh = seedState();
-    saveState(fresh);
-    return fresh;
-  }
-
-  // ---------- hitung dari transaksi ----------
-
-  function spentByCategory(state, monthId) {
-    var out = {};
-    for (var i = 0; i < CATEGORIES.length; i++) out[CATEGORIES[i].id] = 0;
-    for (var j = 0; j < state.transactions.length; j++) {
-      var t = state.transactions[j];
-      if (monthOf(t.date) === monthId && out.hasOwnProperty(t.cat)) out[t.cat] += t.amount;
-    }
-    return out;
-  }
-
-  function monthSpent(state, monthId) {
-    var byCat = spentByCategory(state, monthId);
-    var s = 0;
-    for (var k in byCat) s += byCat[k];
-    return s;
-  }
-
-  function monthTransactions(state, monthId) {
-    var list = [];
-    for (var i = 0; i < state.transactions.length; i++) {
-      if (monthOf(state.transactions[i].date) === monthId) list.push(state.transactions[i]);
-    }
-    list.sort(function (a, b) {
-      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      return a.id < b.id ? 1 : -1;
-    });
-    return list;
-  }
-
-  function allTransactions(state) {
-    var list = state.transactions.slice();
-    list.sort(function (a, b) {
-      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      return a.id < b.id ? 1 : -1;
-    });
-    return list;
-  }
-
-  function addTransaction(state, tx) {
-    var id = "u" + String(state.nextId);
-    state.nextId += 1;
-    var created = {
-      id: id, date: tx.date, desc: tx.desc, cat: tx.cat,
-      amount: Math.max(0, Math.round(Number(tx.amount) || 0))
-    };
-    state.transactions.push(created);
-    saveState(state);
-    return created;
-  }
-
-  function updateTransaction(state, id, patch) {
-    for (var i = 0; i < state.transactions.length; i++) {
-      if (state.transactions[i].id === id) {
-        if (patch.date) state.transactions[i].date = patch.date;
-        if (patch.desc) state.transactions[i].desc = patch.desc;
-        if (patch.cat) state.transactions[i].cat = patch.cat;
-        if (patch.amount !== undefined) {
-          state.transactions[i].amount = Math.max(0, Math.round(Number(patch.amount) || 0));
-        }
-        saveState(state);
-        return state.transactions[i];
-      }
-    }
-    return null;
-  }
-
-  function deleteTransaction(state, id) {
-    for (var i = 0; i < state.transactions.length; i++) {
-      if (state.transactions[i].id === id) {
-        state.transactions.splice(i, 1);
-        saveState(state);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  window.DK = {
-    CATEGORIES: CATEGORIES, BUDGETS: BUDGETS, INCOME: INCOME,
-    MONTHS: MONTHS, MONTHLY_HISTORY: MONTHLY_HISTORY, GOALS: GOALS,
-    formatIDR: formatIDR, formatShort: formatShort,
-    monthOf: monthOf, monthLabel: monthLabel, categoryById: categoryById,
-    totalIncome: totalIncome, totalBudget: totalBudget,
-    loadState: loadState, saveState: saveState, resetState: resetState,
-    spentByCategory: spentByCategory, monthSpent: monthSpent,
-    monthTransactions: monthTransactions, allTransactions: allTransactions,
-    addTransaction: addTransaction, updateTransaction: updateTransaction,
-    deleteTransaction: deleteTransaction
+/* Ringkasan satu bulan: pemasukan tetap, pengeluaran dari transaksi. */
+function monthSummary(state, monthKey) {
+  var list = transactionsInMonth(state, monthKey);
+  var spent = sumAmounts(list);
+  return {
+    monthKey: monthKey,
+    label: MONTH_LABELS[monthKey] || monthKey,
+    income: FAMILY.income,
+    spent: spent,
+    remaining: FAMILY.income - spent,
+    count: list.length,
+    byCat: totalsByCategory(list),
+    list: list
   };
-})();
+}
+
+/* Deret 6 bulan untuk grafik: Jun–Sep dari riwayat, Okt–Nov dihitung live. */
+function monthlySeries(state) {
+  var series = MONTHLY_HISTORY.map(function (m) {
+    return { key: m.key, label: m.label, total: m.total };
+  });
+  var oct = monthSummary(state, "2026-10");
+  var nov = monthSummary(state, "2026-11");
+  series.push({ key: "2026-10", label: "Okt 2026", total: oct.spent });
+  series.push({ key: "2026-11", label: "Nov 2026", total: nov.spent });
+  return series;
+}
+
+/* Kategori yang melewati anggaran pada satu bulan. */
+function overBudgetCats(state, monthKey) {
+  var summary = monthSummary(state, monthKey);
+  var over = [];
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    var c = CATEGORIES[i];
+    var spent = summary.byCat[c.id] || 0;
+    var limit = state.budgets[c.id];
+    if (spent > limit) over.push({ cat: c, spent: spent, limit: limit, over: spent - limit });
+  }
+  return over;
+}
+
+function newTxId(state) {
+  return "tx-" + Date.now().toString(36) + "-" + state.transactions.length;
+}
+
+/* ---- Format angka ---- */
+
+function fmtIDR(n) {
+  return "Rp " + Math.round(n).toLocaleString("id-ID");
+}
+
+function fmtShort(n) {
+  if (n >= 1000000) {
+    var jt = n / 1000000;
+    var txt = (Math.round(jt * 10) / 10).toString().replace(".", ",");
+    return "Rp " + txt + " jt";
+  }
+  if (n >= 1000) return "Rp " + Math.round(n / 1000) + " rb";
+  return "Rp " + Math.round(n);
+}
+
+function fmtPct(n) {
+  return (Math.round(n * 10) / 10).toString().replace(".", ",") + "%";
+}
+
+function fmtDate(dateStr) {
+  var parts = dateStr.split("-");
+  var months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  var d = parseInt(parts[2], 10);
+  var m = months[parseInt(parts[1], 10) - 1];
+  return d + " " + m + " " + parts[0];
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}

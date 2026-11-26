@@ -1,368 +1,337 @@
-// DompetKeluarga — views.js
-// Renderer lima halaman. Setiap fungsi menerima state + bulan aktif
-// dan mengembalikan HTML; pengikatan event dilakukan di main.js.
+"use strict";
+/* DompetKeluarga — views.js
+   Tampilan lima halaman. Setiap fungsi mengembalikan string HTML
+   untuk satu halaman; main.js yang menaruhnya ke halaman dan
+   memasang semua tombol serta formulir. Angka selalu dihitung
+   dari state, bukan ditulis mati. */
 
-(function () {
-  "use strict";
+function summaryCards(summary) {
+  var saved = summary.byCat.tabungan || 0;
+  return '<section class="cards" aria-label="Ringkasan bulan ini">' +
+    '<article class="card card-income"><p class="card-label">Pemasukan</p>' +
+    '<p class="card-value">' + fmtIDR(summary.income) + '</p>' +
+    '<p class="card-sub">Gaji + usaha sampingan · ' + escHtml(summary.label) + "</p></article>" +
+    '<article class="card card-spent"><p class="card-label">Pengeluaran</p>' +
+    '<p class="card-value">' + fmtIDR(summary.spent) + '</p>' +
+    '<p class="card-sub">' + summary.count + " transaksi · " + fmtPct(summary.income > 0 ? (summary.spent / summary.income) * 100 : 0) + " dari pemasukan</p></article>" +
+    '<article class="card card-left"><p class="card-label">Sisa Uang</p>' +
+    '<p class="card-value">' + fmtIDR(summary.remaining) + '</p>' +
+    '<p class="card-sub">' + (summary.remaining >= 0 ? "Masih di bawah pemasukan — bagus." : "Pengeluaran melewati pemasukan!") + "</p></article>" +
+    '<article class="card card-save"><p class="card-label">Ditabung bulan ini</p>' +
+    '<p class="card-value">' + fmtIDR(saved) + '</p>' +
+    '<p class="card-sub">' + fmtPct(summary.income > 0 ? (saved / summary.income) * 100 : 0) + " dari pemasukan · target 20%</p></article>" +
+    "</section>";
+}
 
-  var DK = window.DK;
-
-  function esc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+function overWarningHtml(overList) {
+  if (!overList.length) {
+    return '<div class="alert alert-ok" role="status"><strong>Aman:</strong> semua kategori masih di dalam anggaran bulan ini.</div>';
   }
-
-  function pct(part, whole) {
-    if (!whole) return 0;
-    return Math.round((part / whole) * 100);
+  var items = "";
+  for (var i = 0; i < overList.length; i++) {
+    var o = overList[i];
+    items += "<li><strong>" + escHtml(o.cat.name) + "</strong> lewat " + fmtIDR(o.over) +
+      " — realisasi " + fmtIDR(o.spent) + " dari batas " + fmtIDR(o.limit) + ".</li>";
   }
+  return '<div class="alert alert-over" role="alert"><strong>Peringatan anggaran!</strong> ' +
+    overList.length + " kategori melewati batas:" + "<ul>" + items + "</ul>" +
+    '<p class="alert-tip">Kurangi belanja kategori itu minggu ini, atau naikkan batasnya di halaman <a href="#/anggaran">Anggaran</a>.</p></div>';
+}
 
-  function progressBar(percent, over) {
-    var p = Math.max(0, Math.min(100, percent));
-    return '<div class="bar-track"><div class="bar-fill' + (over ? " over" : "") +
-      '" style="width:' + p + '%"></div></div>';
+function latestTxHtml(list, n) {
+  var rows = "";
+  var count = Math.min(n, list.length);
+  for (var i = 0; i < count; i++) {
+    var t = list[i];
+    var c = categoryById(t.cat);
+    rows += '<li class="tx-mini"><span class="dot" style="background:' + (c ? c.color : "#64748b") + '"></span>' +
+      '<span class="tx-mini-desc">' + escHtml(t.desc) + '<small>' + fmtDate(t.date) + " · " + escHtml(c ? c.name : t.cat) + "</small></span>" +
+      '<span class="tx-mini-amt">' + fmtIDR(t.amount) + "</span></li>";
   }
+  return '<ul class="tx-list">' + rows + "</ul>";
+}
 
-  function dateLabel(iso) {
-    var parts = String(iso).split("-");
-    var months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    var m = parseInt(parts[1], 10);
-    return parseInt(parts[2], 10) + " " + (months[m - 1] || "") + " " + parts[0];
+function quickAddHtml() {
+  var opts = "";
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    opts += '<option value="' + CATEGORIES[i].id + '">' + escHtml(CATEGORIES[i].name) + "</option>";
   }
+  return '<form id="quick-add" class="quick-add" aria-label="Tambah pengeluaran cepat">' +
+    '<div class="field"><label for="qf-desc">Keterangan</label>' +
+    '<input id="qf-desc" name="desc" type="text" placeholder="cth: Belanja sayur pasar" required maxlength="80"></div>' +
+    '<div class="field"><label for="qf-amount">Jumlah (Rp)</label>' +
+    '<input id="qf-amount" name="amount" type="number" min="0" step="500" placeholder="50000" required></div>' +
+    '<div class="field"><label for="qf-cat">Kategori</label><select id="qf-cat" name="cat">' + opts + "</select></div>" +
+    '<div class="field"><label for="qf-date">Tanggal</label>' +
+    '<input id="qf-date" name="date" type="date" value="2026-11-26" min="2026-10-01" max="2026-11-30" required></div>' +
+    '<button class="btn btn-primary" type="submit">+ Catat Pengeluaran</button>' +
+    '<p class="form-note" id="quick-add-note">Tersimpan di perangkat ini. Anggaran dan grafik langsung ikut berubah.</p>' +
+    "</form>";
+}
 
-  function defaultNewDate(monthId) {
-    return monthId === "2026-10" ? "2026-10-31" : "2026-11-27";
+function renderDashboard(state) {
+  var summary = monthSummary(state, FAMILY.monthKey);
+  var over = overBudgetCats(state, FAMILY.monthKey);
+  var budgetRows = "";
+  var sorted = CATEGORIES.slice().sort(function (a, b) {
+    return (summary.byCat[b.id] || 0) - (summary.byCat[a.id] || 0);
+  });
+  for (var i = 0; i < sorted.length; i++) {
+    var c = sorted[i];
+    var spent = summary.byCat[c.id] || 0;
+    var limit = state.budgets[c.id];
+    var pct = limit > 0 ? (spent / limit) * 100 : 0;
+    var flag = pct > 100 ? ' <span class="flag flag-over">LEWAT ' + fmtIDR(spent - limit) + "</span>" : pct > 85 ? ' <span class="flag flag-warn">Hampir habis</span>' : "";
+    budgetRows += '<li class="budget-row"><div class="budget-head"><span class="budget-name"><span class="dot" style="background:' + c.color + '"></span>' + escHtml(c.name) + flag + "</span></div>" + budgetBar(spent, limit) + "</li>";
   }
+  return '<h1>Dashboard — ' + escHtml(FAMILY.name) + "</h1>" +
+    '<p class="lede">Uang keluarga bulan ' + escHtml(summary.label) + " di Jakarta: pemasukan " + fmtIDR(summary.income) +
+    ", anggaran " + fmtIDR(sumBudgets(state)) + ", sudah terpakai " + fmtIDR(summary.spent) + ".</p>" +
+    summaryCards(summary) +
+    overWarningHtml(over) +
+    '<div class="grid-2">' +
+    '<section class="panel"><h2>Ke mana uang pergi?</h2>' + donutChart(summary.byCat, summary.spent) + "</section>" +
+    '<section class="panel"><h2>Anggaran per kategori</h2><ul class="budget-list">' + budgetRows + '</ul><p class="panel-link"><a href="#/anggaran">Ubah batas anggaran &rarr;</a></p></section>' +
+    "</div>" +
+    '<div class="grid-2">' +
+    '<section class="panel"><h2>Transaksi terbaru</h2>' + latestTxHtml(summary.list, 5) + '<p class="panel-link"><a href="#/transaksi">Lihat semua transaksi &rarr;</a></p></section>' +
+    '<section class="panel"><h2>Tambah Cepat</h2><p class="panel-sub">Catat pengeluaran baru tanpa pindah halaman.</p>' + quickAddHtml() + "</section>" +
+    "</div>";
+}
 
-  // ---------- Dashboard ----------
+function sumBudgets(state) {
+  var sum = 0;
+  for (var k in state.budgets) sum += state.budgets[k];
+  return sum;
+}
 
-  function renderDashboard(state, month) {
-    var income = DK.totalIncome();
-    var spent = DK.monthSpent(state, month);
-    var left = income - spent;
-    var byCat = DK.spentByCategory(state, month);
-    var saved = byCat.tabungan + byCat.darurat;
-    var overCats = [];
-    for (var i = 0; i < DK.CATEGORIES.length; i++) {
-      var c = DK.CATEGORIES[i];
-      if (byCat[c.id] > state.budgets[c.id]) {
-        overCats.push({ cat: c, spent: byCat[c.id], over: byCat[c.id] - state.budgets[c.id] });
+function filterTransactions(state, ui) {
+  var list = transactionsInMonth(state, ui.txMonth);
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (ui.txCat !== "semua" && t.cat !== ui.txCat) continue;
+    if (ui.txQuery) {
+      var q = ui.txQuery.toLowerCase();
+      var hay = (t.desc + " " + (categoryById(t.cat) ? categoryById(t.cat).name : "") + " " + t.date).toLowerCase();
+      if (hay.indexOf(q) === -1) continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+function renderTransactions(state, ui) {
+  var monthOpts = "";
+  var months = [["2026-11", "November 2026"], ["2026-10", "Oktober 2026"]];
+  for (var m = 0; m < months.length; m++) {
+    monthOpts += '<option value="' + months[m][0] + '"' + (ui.txMonth === months[m][0] ? " selected" : "") + ">" + months[m][1] + "</option>";
+  }
+  var catOpts = '<option value="semua"' + (ui.txCat === "semua" ? " selected" : "") + ">Semua kategori</option>";
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    catOpts += '<option value="' + CATEGORIES[i].id + '"' + (ui.txCat === CATEGORIES[i].id ? " selected" : "") + ">" + escHtml(CATEGORIES[i].name) + "</option>";
+  }
+  var list = filterTransactions(state, ui);
+  var total = sumAmounts(list);
+  var rows = "";
+  for (var j = 0; j < list.length; j++) {
+    var t = list[j];
+    var c = categoryById(t.cat);
+    rows += '<tr><td>' + fmtDate(t.date) + "</td>" +
+      "<td>" + escHtml(t.desc) + "</td>" +
+      '<td><span class="chip"><span class="dot" style="background:' + (c ? c.color : "#64748b") + '"></span>' + escHtml(c ? c.name : t.cat) + "</span></td>" +
+      '<td class="num">' + fmtIDR(t.amount) + "</td>" +
+      '<td class="actions"><button class="btn btn-small" type="button" data-edit="' + t.id + '">Ubah</button> ' +
+      '<button class="btn btn-small btn-danger" type="button" data-delete="' + t.id + '">Hapus</button></td></tr>';
+  }
+  if (!rows) rows = '<tr><td colspan="5" class="empty">Tidak ada transaksi yang cocok dengan filter. Coba ubah bulan, kategori, atau kata kunci.</td></tr>';
+  var editPanel = "";
+  if (ui.editingId) {
+    var et = null;
+    for (var e = 0; e < state.transactions.length; e++) {
+      if (state.transactions[e].id === ui.editingId) et = state.transactions[e];
+    }
+    if (et) {
+      var eOpts = "";
+      for (var k = 0; k < CATEGORIES.length; k++) {
+        eOpts += '<option value="' + CATEGORIES[k].id + '"' + (et.cat === CATEGORIES[k].id ? " selected" : "") + ">" + escHtml(CATEGORIES[k].name) + "</option>";
       }
+      editPanel = '<section class="panel edit-panel" id="edit-panel"><h2>Ubah transaksi</h2>' +
+        '<form id="edit-form" class="form-grid">' +
+        '<div class="field"><label for="ef-desc">Keterangan</label><input id="ef-desc" type="text" value="' + escHtml(et.desc) + '" required maxlength="80"></div>' +
+        '<div class="field"><label for="ef-amount">Jumlah (Rp)</label><input id="ef-amount" type="number" min="0" step="500" value="' + et.amount + '" required></div>' +
+        '<div class="field"><label for="ef-cat">Kategori</label><select id="ef-cat">' + eOpts + "</select></div>" +
+        '<div class="field"><label for="ef-date">Tanggal</label><input id="ef-date" type="date" value="' + et.date + '" min="2026-10-01" max="2026-11-30" required></div>' +
+        '<button class="btn btn-primary" type="submit">Simpan Perubahan</button> ' +
+        '<button class="btn" type="button" id="edit-cancel">Batal</button></form></section>';
     }
-
-    var parts = DK.CATEGORIES.map(function (c) {
-      return { label: c.name, value: byCat[c.id], color: c.color };
-    });
-
-    var legend = DK.CATEGORIES.map(function (c) {
-      var v = byCat[c.id];
-      return '<li><span class="dot" style="background:' + c.color + '"></span>' +
-        '<span class="legend-name">' + esc(c.name) + '</span>' +
-        '<span class="legend-val">' + DK.formatIDR(v) + '</span>' +
-        '<span class="legend-pct">' + pct(v, spent) + '%</span></li>';
-    }).join("");
-
-    var bars = DK.CATEGORIES.map(function (c) {
-      var v = byCat[c.id], b = state.budgets[c.id];
-      var over = v > b;
-      return '<div class="budget-row' + (over ? " is-over" : "") + '">' +
-        '<div class="budget-head"><span>' + esc(c.name) + '</span>' +
-        '<span>' + DK.formatIDR(v) + ' / ' + DK.formatIDR(b) + '</span></div>' +
-        progressBar(pct(v, b), over) +
-        (over ? '<p class="over-note">Lebih ' + DK.formatIDR(v - b) + ' dari anggaran</p>' : "") +
-        '</div>';
-    }).join("");
-
-    var recent = DK.monthTransactions(state, month).slice(0, 5).map(function (t) {
-      var c = DK.categoryById(t.cat);
-      return '<li><span class="tx-date">' + dateLabel(t.date) + '</span>' +
-        '<span class="tx-desc">' + esc(t.desc) + '</span>' +
-        '<span class="tx-cat" style="background:' + c.color + '">' + esc(c.name) + '</span>' +
-        '<span class="tx-amount">-' + DK.formatIDR(t.amount) + '</span></li>';
-    }).join("");
-
-    var catOptions = DK.CATEGORIES.map(function (c) {
-      return '<option value="' + c.id + '">' + esc(c.name) + '</option>';
-    }).join("");
-
-    var warning = "";
-    if (overCats.length) {
-      var w = overCats[0];
-      warning = '<div class="alert" role="alert"><strong>Perhatian:</strong> ' + esc(w.cat.name) +
-        ' sudah ' + DK.formatIDR(w.spent) + ', lebih ' + DK.formatIDR(w.over) +
-        ' dari anggaran ' + DK.formatIDR(state.budgets[w.cat.id]) +
-        '. Kurangi belanja sampai akhir bulan atau geser dari kategori lain.</div>';
-    }
-
-    return '' +
-      '<section class="page-head"><div><h1>Dashboard</h1>' +
-      '<p class="subtitle">Keluarga Prasetyo, Jakarta &middot; ' + esc(DK.monthLabel(month)) + '</p></div>' +
-      '<p class="month-note">Pemasukan ' + DK.formatIDR(income) + ' &middot; Anggaran ' + DK.formatIDR(DK.totalBudget()) + '</p></section>' +
-      warning +
-      '<section class="cards">' +
-      '<div class="card stat"><span class="stat-label">Pemasukan</span><strong>' + DK.formatIDR(income) + '</strong><span class="stat-sub">Gaji Ayah Rp 8.000.000 + Usaha Ibu Rp 4.500.000</span></div>' +
-      '<div class="card stat"><span class="stat-label">Pengeluaran</span><strong>' + DK.formatIDR(spent) + '</strong><span class="stat-sub">' + pct(spent, income) + '% dari pemasukan bulan ini</span></div>' +
-      '<div class="card stat"><span class="stat-label">Sisa</span><strong>' + DK.formatIDR(left) + '</strong><span class="stat-sub">Rencana awal: sisa Rp 500.000</span></div>' +
-      '<div class="card stat"><span class="stat-label">Tabungan</span><strong>' + DK.formatIDR(saved) + '</strong><span class="stat-sub">Tabungan + dana darurat bulan ini</span></div>' +
-      '</section>' +
-      '<section class="grid-2">' +
-      '<div class="card"><h2>Pengeluaran per kategori</h2>' +
-      '<div class="donut-wrap">' + window.DKCharts.donutSVG(parts, 220, 34) +
-      '<div class="donut-center"><span>Total</span><strong>' + DK.formatShort(spent) + '</strong></div></div>' +
-      '<ul class="legend">' + legend + '</ul></div>' +
-      '<div class="card"><h2>Anggaran bulan ini</h2>' + bars +
-      '<p class="card-link"><a href="#/anggaran">Atur anggaran &rarr;</a></p></div>' +
-      '</section>' +
-      '<section class="grid-2">' +
-      '<div class="card"><h2>Transaksi terbaru</h2><ul class="tx-list">' + recent + '</ul>' +
-      '<p class="card-link"><a href="#/transaksi">Lihat semua transaksi &rarr;</a></p></div>' +
-      '<div class="card"><h2>Tambah Cepat</h2>' +
-      '<form id="quick-add" class="form-stack">' +
-      '<label>Deskripsi<input name="desc" type="text" required maxlength="80" placeholder="cth. Pasar Minggu — sayur &amp; buah"></label>' +
-      '<label>Jumlah (Rp)<input name="amount" type="number" min="0" step="500" required placeholder="150000"></label>' +
-      '<label>Kategori<select name="cat">' + catOptions + '</select></label>' +
-      '<label>Tanggal<input name="date" type="date" value="' + defaultNewDate(month) + '" required></label>' +
-      '<button class="btn primary" type="submit">Simpan transaksi</button>' +
-      '<p class="form-note">Tersimpan di perangkat ini dan langsung mengubah ringkasan serta grafik.</p>' +
-      '</form></div>' +
-      '</section>';
   }
-
-  // ---------- Transaksi ----------
-
-  function renderTransaksi(state, ui) {
-    var month = ui.month;
-    var all = DK.allTransactions(state);
-    var filtered = all.filter(function (t) {
-      if (ui.cat !== "all" && t.cat !== ui.cat) return false;
-      if (ui.month !== "all" && DK.monthOf(t.date) !== ui.month) return false;
-      if (ui.q) {
-        var hay = (t.desc + " " + DK.categoryById(t.cat).name).toLowerCase();
-        if (hay.indexOf(ui.q.toLowerCase()) === -1) return false;
-      }
-      return true;
-    });
-    var total = 0;
-    for (var i = 0; i < filtered.length; i++) total += filtered[i].amount;
-
-    var catOptions = '<option value="all">Semua kategori</option>' + DK.CATEGORIES.map(function (c) {
-      return '<option value="' + c.id + '"' + (ui.cat === c.id ? " selected" : "") + '>' + esc(c.name) + '</option>';
-    }).join("");
-    var monthOptions = '<option value="all">Semua bulan</option>' + DK.MONTHS.map(function (m) {
-      return '<option value="' + m.id + '"' + (ui.month === m.id ? " selected" : "") + '>' + esc(m.label) + '</option>';
-    }).join("");
-
-    var rows = filtered.map(function (t) {
-      var c = DK.categoryById(t.cat);
-      if (ui.editId === t.id) {
-        return '<tr class="edit-row"><td colspan="5"><form class="edit-form" data-edit-form="' + t.id + '">' +
-          '<input name="date" type="date" value="' + esc(t.date) + '" required>' +
-          '<input name="desc" type="text" value="' + esc(t.desc) + '" required maxlength="80">' +
-          '<select name="cat">' + DK.CATEGORIES.map(function (cc) {
-            return '<option value="' + cc.id + '"' + (cc.id === t.cat ? " selected" : "") + '>' + esc(cc.name) + '</option>';
-          }).join("") + '</select>' +
-          '<input name="amount" type="number" min="0" step="500" value="' + t.amount + '" required>' +
-          '<button class="btn small primary" type="submit">Simpan</button>' +
-          '<button class="btn small" type="button" data-action="cancel-edit">Batal</button>' +
-          '</form></td></tr>';
-      }
-      return '<tr><td>' + dateLabel(t.date) + '</td>' +
-        '<td>' + esc(t.desc) + '</td>' +
-        '<td><span class="tx-cat" style="background:' + c.color + '">' + esc(c.name) + '</span></td>' +
-        '<td class="num">-' + DK.formatIDR(t.amount) + '</td>' +
-        '<td class="row-actions"><button class="btn small" data-action="edit-tx" data-id="' + t.id + '">Ubah</button> ' +
-        '<button class="btn small danger" data-action="del-tx" data-id="' + t.id + '">Hapus</button></td></tr>';
-    }).join("");
-
-    return '' +
-      '<section class="page-head"><div><h1>Transaksi</h1>' +
-      '<p class="subtitle">' + filtered.length + ' transaksi &middot; Total berjalan ' + DK.formatIDR(total) + '</p></div></section>' +
-      '<section class="card"><form id="tx-filter" class="filters">' +
-      '<label>Kategori<select name="cat">' + catOptions + '</select></label>' +
-      '<label>Bulan<select name="month">' + monthOptions + '</select></label>' +
-      '<label>Cari<input name="q" type="search" value="' + esc(ui.q) + '" placeholder="cth. pasar, PLN, bensin"></label>' +
-      '</form></section>' +
-      '<section class="card"><h2>Tambah transaksi</h2>' +
-      '<form id="tx-add" class="form-inline">' +
-      '<input name="date" type="date" value="' + defaultNewDate(month === "all" ? "2026-11" : month) + '" required>' +
-      '<input name="desc" type="text" required maxlength="80" placeholder="Deskripsi">' +
-      '<select name="cat">' + DK.CATEGORIES.map(function (c) {
-        return '<option value="' + c.id + '">' + esc(c.name) + '</option>';
-      }).join("") + '</select>' +
-      '<input name="amount" type="number" min="0" step="500" required placeholder="Jumlah Rp">' +
-      '<button class="btn primary" type="submit">Tambah</button></form></section>' +
-      '<section class="card table-card"><table class="tx-table">' +
-      '<thead><tr><th>Tanggal</th><th>Deskripsi</th><th>Kategori</th><th>Jumlah</th><th></th></tr></thead>' +
-      '<tbody>' + (rows || '<tr><td colspan="5" class="empty">Tidak ada transaksi yang cocok dengan filter.</td></tr>') + '</tbody>' +
-      '<tfoot><tr><td colspan="3">Total yang tampil</td><td class="num">' + DK.formatIDR(total) + '</td><td></td></tr></tfoot>' +
-      '</table></section>';
+  var addOpts = "";
+  for (var a = 0; a < CATEGORIES.length; a++) {
+    addOpts += '<option value="' + CATEGORIES[a].id + '">' + escHtml(CATEGORIES[a].name) + "</option>";
   }
+  return "<h1>Transaksi</h1>" +
+    '<p class="lede">Semua pemasukan dan pengeluaran keluarga. Tambah, ubah, atau hapus — total di bawah tabel langsung ikut berubah dan tersimpan di perangkat ini.</p>' +
+    '<section class="panel"><h2>Tambah transaksi baru</h2>' +
+    '<form id="tx-add" class="form-grid" aria-label="Tambah transaksi">' +
+    '<div class="field"><label for="tf-desc">Keterangan</label><input id="tf-desc" type="text" placeholder="cth: Belanja sayur pasar" required maxlength="80"></div>' +
+    '<div class="field"><label for="tf-amount">Jumlah (Rp)</label><input id="tf-amount" type="number" min="0" step="500" placeholder="50000" required></div>' +
+    '<div class="field"><label for="tf-cat">Kategori</label><select id="tf-cat">' + addOpts + "</select></div>" +
+    '<div class="field"><label for="tf-date">Tanggal</label><input id="tf-date" type="date" value="' + (ui.txMonth === "2026-10" ? "2026-10-15" : "2026-11-26") + '" min="2026-10-01" max="2026-11-30" required></div>' +
+    '<button class="btn btn-primary" type="submit">+ Tambah Transaksi</button>' +
+    '<p class="form-note" id="tx-add-note"></p></form></section>' +
+    editPanel +
+    '<section class="panel"><h2>Daftar transaksi</h2>' +
+    '<div class="filters" role="search">' +
+    '<div class="field"><label for="f-month">Bulan</label><select id="f-month">' + monthOpts + "</select></div>" +
+    '<div class="field"><label for="f-cat">Kategori</label><select id="f-cat">' + catOpts + "</select></div>" +
+    '<div class="field field-grow"><label for="f-q">Cari keterangan</label><input id="f-q" type="search" placeholder="cth: bensin, pasar, SPP…" value="' + escHtml(ui.txQuery) + '"></div>' +
+    '<button class="btn" type="button" id="f-reset">Reset filter</button></div>' +
+    '<div class="table-wrap"><table class="tx-table"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th class="num">Jumlah</th><th>Aksi</th></tr></thead>' +
+    "<tbody>" + rows + "</tbody>" +
+    '<tfoot><tr><td colspan="3">Total ' + list.length + ' transaksi</td><td class="num" id="tx-total">' + fmtIDR(total) + "</td><td></td></tr></tfoot>" +
+    "</table></div></section>";
+}
 
-  // ---------- Anggaran ----------
-
-  function renderAnggaran(state, month) {
-    var byCat = DK.spentByCategory(state, month);
-    var rows = DK.CATEGORIES.map(function (c) {
-      var v = byCat[c.id], b = state.budgets[c.id];
-      var over = v > b;
-      var remain = b - v;
-      return '<div class="card budget-card' + (over ? " is-over" : "") + '">' +
-        '<div class="budget-card-head"><span class="dot" style="background:' + c.color + '"></span>' +
-        '<h3>' + esc(c.name) + '</h3>' +
-        '<span class="budget-pct">' + pct(v, b) + '%</span></div>' +
-        progressBar(pct(v, b), over) +
-        '<p class="budget-nums">Terpakai <strong>' + DK.formatIDR(v) + '</strong> dari ' + DK.formatIDR(b) + '</p>' +
-        '<p class="' + (over ? "over-note" : "ok-note") + '">' +
-        (over ? 'Lebih ' + DK.formatIDR(-remain) + ' — kurangi belanja atau naikkan anggaran.'
-              : 'Sisa ' + DK.formatIDR(remain) + ' untuk bulan ini.') + '</p>' +
-        '<form class="budget-form" data-budget-form="' + c.id + '">' +
-        '<label>Anggaran baru (Rp)<input name="budget" type="number" min="0" step="10000" value="' + b + '" required></label>' +
-        '<button class="btn small primary" type="submit">Simpan anggaran</button></form>' +
-        '</div>';
-    }).join("");
-
-    var totalSpent = DK.monthSpent(state, month);
-    var totalB = DK.totalBudget();
-    return '' +
-      '<section class="page-head"><div><h1>Anggaran</h1>' +
-      '<p class="subtitle">' + esc(DK.monthLabel(month)) + ' &middot; Total anggaran ' + DK.formatIDR(totalB) +
-      ' &middot; Terpakai ' + DK.formatIDR(totalSpent) + ' (' + pct(totalSpent, totalB) + '%)</p></div></section>' +
-      '<div class="alert soft"><strong>Aturan rumah:</strong> total anggaran Rp 12.000.000 dari pemasukan Rp 12.500.000, ' +
-      'menyisakan Rp 500.000 sebagai cadangan. Ubah angka di bawah ini, lalu tekan Simpan anggaran — grafik dan dashboard ikut berubah.</div>' +
-      '<section class="grid-budget">' + rows + '</section>';
+function renderBudget(state) {
+  var summary = monthSummary(state, FAMILY.monthKey);
+  var over = overBudgetCats(state, FAMILY.monthKey);
+  var totalLimit = sumBudgets(state);
+  var rows = "";
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    var c = CATEGORIES[i];
+    var spent = summary.byCat[c.id] || 0;
+    var limit = state.budgets[c.id];
+    var pct = limit > 0 ? (spent / limit) * 100 : 0;
+    var status = pct > 100 ? '<span class="flag flag-over">LEWAT ' + fmtIDR(spent - limit) + "</span>" : pct > 85 ? '<span class="flag flag-warn">Hampir habis</span>' : '<span class="flag flag-ok">Aman</span>';
+    rows += '<article class="budget-card panel"><div class="budget-card-head"><span class="dot" style="background:' + c.color + '"></span>' +
+      "<div><h3>" + escHtml(c.name) + "</h3><p>" + escHtml(c.note) + "</p></div>" + status + "</div>" +
+      budgetBar(spent, limit) +
+      '<div class="field budget-edit"><label for="bg-' + c.id + '">Batas anggaran (Rp)</label>' +
+      '<input id="bg-' + c.id + '" type="number" min="0" step="50000" value="' + limit + '" data-budget="' + c.id + '"></div></article>';
   }
+  return "<h1>Anggaran</h1>" +
+    '<p class="lede">Atur batas belanja tiap kategori untuk ' + escHtml(summary.label) + ". Total batas saat ini " + fmtIDR(totalLimit) +
+    " dari pemasukan " + fmtIDR(summary.income) + " — sisanya " + fmtIDR(summary.income - totalLimit) + " tidak dianggarkan.</p>" +
+    overWarningHtml(over) +
+    '<div class="budget-actions"><button class="btn btn-primary" type="button" id="budget-save">Simpan Anggaran</button> ' +
+    '<button class="btn" type="button" id="budget-reset">Kembalikan ke awal</button> ' +
+    '<span class="form-note" id="budget-note"></span></div>' +
+    '<div class="budget-grid">' + rows + "</div>";
+}
 
-  // ---------- Laporan ----------
-
-  function renderLaporan(state) {
-    var nowM = "2026-11", prevM = "2026-10";
-    var nowCat = DK.spentByCategory(state, nowM);
-    var prevCat = DK.spentByCategory(state, prevM);
-    var nowTotal = DK.monthSpent(state, nowM);
-    var prevTotal = DK.monthSpent(state, prevM);
-
-    var bars = window.DKCharts.barsSVG(DK.MONTHLY_HISTORY.map(function (h) {
-      return { label: h.label, spent: h.spent, income: h.income };
-    }), 640, 260);
-
-    var compRows = DK.CATEGORIES.map(function (c) {
-      var n = nowCat[c.id], p = prevCat[c.id];
-      var diff = n - p;
-      var dpct = p ? Math.round((diff / p) * 100) : (n ? 100 : 0);
-      var cls = diff > 0 ? "up" : (diff < 0 ? "down" : "same");
-      var arrow = diff > 0 ? "▲" : (diff < 0 ? "▼" : "—");
-      return '<tr><td><span class="dot" style="background:' + c.color + '"></span> ' + esc(c.name) + '</td>' +
-        '<td class="num">' + DK.formatIDR(p) + '</td>' +
-        '<td class="num">' + DK.formatIDR(n) + '</td>' +
-        '<td class="num ' + cls + '">' + arrow + ' ' + DK.formatIDR(Math.abs(diff)) + ' (' + (diff > 0 ? "+" : diff < 0 ? "−" : "") + Math.abs(dpct) + '%)</td></tr>';
-    }).join("");
-
-    var totalDiff = nowTotal - prevTotal;
-    var totalPct = Math.round((totalDiff / prevTotal) * 100);
-    var foodDiff = nowCat.belanja - prevCat.belanja;
-    var foodPct = Math.round((foodDiff / prevCat.belanja) * 100);
-    var healthDiff = nowCat.kesehatan - prevCat.kesehatan;
-    var healthPct = Math.round((healthDiff / prevCat.kesehatan) * 100);
-    var transportDiff = nowCat.transport - prevCat.transport;
-    var transportPct = Math.round((transportDiff / prevCat.transport) * 100);
-
-    return '' +
-      '<section class="page-head"><div><h1>Laporan</h1>' +
-      '<p class="subtitle">November 2026 dibandingkan Oktober 2026 &middot; Total pengeluaran naik ' +
-      DK.formatIDR(totalDiff) + ' (+' + totalPct + '%)</p></div></section>' +
-      '<section class="card"><h2>Pengeluaran 6 bulan terakhir</h2>' + bars +
-      '<p class="chart-note">Garis putus-putus: pemasukan bulanan Rp 12.500.000. November adalah bulan pengeluaran tertinggi dalam 6 bulan terakhir.</p></section>' +
-      '<section class="card table-card"><h2>Per kategori: Oktober &rarr; November</h2>' +
-      '<table class="tx-table"><thead><tr><th>Kategori</th><th>Oktober</th><th>November</th><th>Perubahan</th></tr></thead>' +
-      '<tbody>' + compRows + '</tbody>' +
-      '<tfoot><tr><td>Total</td><td class="num">' + DK.formatIDR(prevTotal) + '</td>' +
-      '<td class="num">' + DK.formatIDR(nowTotal) + '</td>' +
-      '<td class="num up">▲ ' + DK.formatIDR(totalDiff) + ' (+' + totalPct + '%)</td></tr></tfoot>' +
-      '</table></section>' +
-      '<section class="card"><h2>Yang perlu diperhatikan</h2><ul class="insights">' +
-      '<li><strong>Belanja Harian naik ' + foodPct + '% (+' + DK.formatIDR(foodDiff) + ')</strong> dari Oktober, dan melewati anggaran Rp 2.800.000. ' +
-      'Kenaikan terbesar dari belanja mingguan Pasar Minggu dan pembelian beras 10 kg di Tokopedia. Batasi belanja pasar ke dua kali seminggu sampai akhir bulan.</li>' +
-      '<li><strong>Kesehatan naik ' + healthPct + '% (+' + DK.formatIDR(healthDiff) + ')</strong> karena periksa gigi anak Rp 125.000 dan pembelian vitamin di apotek. ' +
-      'Ini pengeluaran sekali waktu, bukan kebiasaan baru — bulan depan diperkirakan kembali ke sekitar Rp 150.000–Rp 200.000.</li>' +
-      '<li><strong>Transport naik ' + transportPct + '% (+' + DK.formatIDR(transportDiff) + ')</strong> karena servis motor Rp 270.000. ' +
-      'Di luar servis, bensin dan ojek online stabil di sekitar Rp 780.000.</li>' +
-      '<li><strong>Tabungan tetap jalan:</strong> setoran tabungan naik dari Rp 1.800.000 menjadi Rp 2.000.000 dan dana darurat tetap Rp 750.000, ' +
-      'sehingga total yang disisihkan bulan ini Rp 2.750.000 (22% dari pemasukan).</li>' +
-      '<li><strong>Sisa bulan ini Rp ' + DK.formatIDR(DK.totalIncome() - nowTotal) + '.</strong> ' +
-      'Masih positif, tapi lebih kecil dari rencana Rp 500.000 karena Belanja Harian lewat anggaran. ' +
-      'Kalau belanja ditekan Rp 150.000, sisa akhir bulan kembali ke rencana.</li>' +
-      '</ul></section>';
+function renderReport(state) {
+  var series = monthlySeries(state);
+  var oct = monthSummary(state, "2026-10");
+  var nov = monthSummary(state, "2026-11");
+  var rows = "";
+  var sorted = CATEGORIES.slice().sort(function (a, b) {
+    return (nov.byCat[b.id] || 0) - (nov.byCat[a.id] || 0);
+  });
+  for (var i = 0; i < sorted.length; i++) {
+    var c = sorted[i];
+    var o = oct.byCat[c.id] || 0;
+    var n = nov.byCat[c.id] || 0;
+    var diff = n - o;
+    var diffPct = o > 0 ? (diff / o) * 100 : (n > 0 ? 100 : 0);
+    var sign = diff > 0 ? "+" : "";
+    var cls = diff > 0 ? "up" : diff < 0 ? "down" : "";
+    rows += "<tr><td>" + escHtml(c.name) + '</td><td class="num">' + fmtIDR(o) + '</td><td class="num">' + fmtIDR(n) + '</td><td class="num ' + cls + '">' + sign + fmtIDR(diff) + " (" + sign + fmtPct(diffPct) + ")</td></tr>";
   }
+  var insights = buildInsights(state, oct, nov);
+  var items = "";
+  for (var j = 0; j < insights.length; j++) items += "<li>" + insights[j] + "</li>";
+  return "<h1>Laporan</h1>" +
+    '<p class="lede">Perbandingan belanja keluarga dari bulan ke bulan. Semua angka di halaman ini dihitung langsung dari transaksi yang tercatat — ubah transaksi, laporan ikut berubah.</p>' +
+    '<section class="panel"><h2>Pengeluaran 6 bulan terakhir</h2>' +
+    '<p class="chart-legend"><span class="income-swatch" aria-hidden="true"></span> Garis putus-putus = pemasukan bulanan ' + fmtIDR(FAMILY.income) + "</p>" +
+    barChart(series, FAMILY.income) +
+    '<p class="chart-note">Garis putus-putus adalah pemasukan bulanan ' + fmtIDR(FAMILY.income) + ". November adalah bulan belanja tertinggi setengah tahun ini.</p></section>" +
+    '<section class="panel"><h2>Oktober &rarr; November 2026 per kategori</h2>' +
+    '<div class="table-wrap"><table class="tx-table"><thead><tr><th>Kategori</th><th class="num">Oktober</th><th class="num">November</th><th class="num">Selisih</th></tr></thead>' +
+    "<tbody>" + rows + "</tbody>" +
+    '<tfoot><tr><td>Total</td><td class="num">' + fmtIDR(oct.spent) + '</td><td class="num">' + fmtIDR(nov.spent) + '</td><td class="num">' + (nov.spent >= oct.spent ? "+" : "") + fmtIDR(nov.spent - oct.spent) + " (" + (nov.spent >= oct.spent ? "+" : "") + fmtPct(oct.spent > 0 ? ((nov.spent - oct.spent) / oct.spent) * 100 : 0) + ")</td></tr></tfoot>" +
+    "</table></div></section>" +
+    '<section class="panel"><h2>5 hal yang perlu diketahui</h2><ol class="insights">' + items + "</ol></section>";
+}
 
-  // ---------- Rencana & Tabungan ----------
-
-  function renderRencana(state, month) {
-    var income = DK.totalIncome();
-    var byCat = DK.spentByCategory(state, month);
-    var need = 0, want = 0, save = 0;
-    for (var i = 0; i < DK.CATEGORIES.length; i++) {
-      var c = DK.CATEGORIES[i];
-      if (c.kind === "need") need += byCat[c.id];
-      else if (c.kind === "want") want += byCat[c.id];
-      else save += byCat[c.id];
-    }
-
-    var goals = state.goals.map(function (g) {
-      var p = pct(g.saved, g.target);
-      var remain = g.target - g.saved;
-      return '<div class="card goal-card">' +
-        '<h3>' + esc(g.name) + '</h3><p class="goal-desc">' + esc(g.desc) + '</p>' +
-        '<p class="goal-nums"><strong>' + DK.formatIDR(g.saved) + '</strong> dari ' + DK.formatIDR(g.target) + ' (' + p + '%)</p>' +
-        progressBar(p, false) +
-        '<p class="' + (remain <= 0 ? "ok-note" : "goal-remain") + '">' +
-        (remain <= 0 ? "Target tercapai." : "Kurang " + DK.formatIDR(remain) + " lagi.") + '</p>' +
-        '<form class="deposit-form" data-deposit-form="' + g.id + '">' +
-        '<label>Setor (Rp)<input name="amount" type="number" min="1000" step="1000" value="100000" required></label>' +
-        '<button class="btn small primary" type="submit">Setor</button></form>' +
-        '</div>';
-    }).join("");
-
-    var monthlySpend = DK.monthSpent(state, month);
-    var savedDarurat = 0;
-    for (var j = 0; j < state.goals.length; j++) {
-      if (state.goals[j].id === "g-darurat") savedDarurat = state.goals[j].saved;
-    }
-
-    return '' +
-      '<section class="page-head"><div><h1>Rencana &amp; Tabungan</h1>' +
-      '<p class="subtitle">Target keluarga dan aturan 50/30/20 untuk pemasukan ' + DK.formatIDR(income) + ' per bulan</p></div></section>' +
-      '<section class="grid-3">' + goals + '</section>' +
-      '<section class="grid-2">' +
-      '<div class="card"><h2>Kalkulator dana darurat</h2>' +
-      '<p class="card-text">Pengeluaran bulan ini (' + esc(DK.monthLabel(month)) + ') adalah <strong>' + DK.formatIDR(monthlySpend) + '</strong>, dihitung dari semua transaksi bulan ini.</p>' +
-      '<form id="emergency-calc" class="form-stack">' +
-      '<label>Berapa bulan pengeluaran yang disiapkan?' +
-      '<select name="months"><option value="3">3 bulan — minimum</option>' +
-      '<option value="6" selected>6 bulan — disarankan</option>' +
-      '<option value="12">12 bulan — sangat aman</option></select></label>' +
-      '<p class="calc-result" id="emergency-result"></p>' +
-      '<p class="form-note">Dana darurat terkumpul sekarang ' + DK.formatIDR(savedDarurat) + '.</p>' +
-      '</form></div>' +
-      '<div class="card"><h2>Aturan 50/30/20</h2>' +
-      '<p class="card-text">Dari pemasukan ' + DK.formatIDR(income) + ':</p>' +
-      '<ul class="rule-list">' +
-      '<li><strong>Kebutuhan 50% — ' + DK.formatIDR(6250000) + '</strong><span>Realisasi bulan ini ' + DK.formatIDR(need) + ' (' + pct(need, income) + '%)</span></li>' +
-      '<li><strong>Keinginan 30% — ' + DK.formatIDR(3750000) + '</strong><span>Realisasi bulan ini ' + DK.formatIDR(want) + ' (' + pct(want, income) + '%)</span></li>' +
-      '<li><strong>Tabungan 20% — ' + DK.formatIDR(2500000) + '</strong><span>Realisasi bulan ini ' + DK.formatIDR(save) + ' (' + pct(save, income) + '%)</span></li>' +
-      '</ul>' +
-      '<p class="card-text">Keluarga ini menabung ' + pct(save, income) + '% — di atas patokan 20%. ' +
-      'Kebutuhan ' + pct(need, income) + '% melewati 50% karena cicilan motor dan SPP sekolah; ' +
-      'keinginan hanya ' + pct(want, income) + '%, jauh di bawah 30%, sehingga masih ada ruang untuk kebutuhan.</p>' +
-      '</div></section>';
+function buildInsights(state, oct, nov) {
+  var out = [];
+  var over = overBudgetCats(state, "2026-11");
+  if (over.length) {
+    var o = over[0];
+    out.push("<strong>" + escHtml(o.cat.name) + " melewati anggaran " + fmtIDR(o.over) + ".</strong> Realisasi " + fmtIDR(o.spent) +
+      " dari batas " + fmtIDR(o.limit) + " (" + fmtPct((o.spent / o.limit) * 100) + "). Belanja pasar minggu depan sebaiknya dipangkas atau batasnya dinaikkan di halaman Anggaran.");
+  } else {
+    out.push("<strong>Semua kategori aman.</strong> Tidak ada kategori yang melewati anggaran bulan ini.");
   }
+  var diff = nov.spent - oct.spent;
+  var diffPct = oct.spent > 0 ? (diff / oct.spent) * 100 : 0;
+  out.push("<strong>Belanja naik " + fmtIDR(diff) + " (" + (diff >= 0 ? "+" : "") + fmtPct(diffPct) + ") dibanding Oktober.</strong> " +
+    "Dari " + fmtIDR(oct.spent) + " menjadi " + fmtIDR(nov.spent) + ". Kenaikan terbesar ada di belanja harian dan tagihan listrik.");
+  var topCat = null;
+  var topVal = 0;
+  for (var i = 0; i < CATEGORIES.length; i++) {
+    var v = nov.byCat[CATEGORIES[i].id] || 0;
+    if (v > topVal) { topVal = v; topCat = CATEGORIES[i]; }
+  }
+  out.push("<strong>" + escHtml(topCat.name) + " adalah pos terbesar: " + fmtIDR(topVal) + " (" + fmtPct(nov.spent > 0 ? (topVal / nov.spent) * 100 : 0) + " dari total).</strong> " +
+    "Pos ini paling menentukan apakah anggaran bulanan tercapai.");
+  out.push("<strong>Sisa uang bulan ini " + fmtIDR(nov.remaining) + ".</strong> Dari pemasukan " + fmtIDR(nov.income) +
+    " setelah belanja " + fmtIDR(nov.spent) + ". Sisa ini bisa langsung dipindah ke Dana Darurat supaya tidak ikut terbelanja.");
+  var saved = nov.byCat.tabungan || 0;
+  var savedPct = nov.income > 0 ? (saved / nov.income) * 100 : 0;
+  var targetSave = Math.round(nov.income * 0.2);
+  out.push("<strong>Tabungan baru " + fmtPct(savedPct) + " dari pemasukan.</strong> Target keluarga adalah 20% (" + fmtIDR(targetSave) +
+    "), jadi masih kurang " + fmtIDR(Math.max(targetSave - saved, 0)) + " bulan ini. Lihat halaman Rencana &amp; Tabungan untuk mengejarnya.");
+  return out;
+}
 
-  window.DKViews = {
-    renderDashboard: renderDashboard,
-    renderTransaksi: renderTransaksi,
-    renderAnggaran: renderAnggaran,
-    renderLaporan: renderLaporan,
-    renderRencana: renderRencana,
-    esc: esc
-  };
-})();
+function renderPlans(state, ui) {
+  var nov = monthSummary(state, "2026-11");
+  var cards = "";
+  for (var i = 0; i < state.goals.length; i++) {
+    var g = state.goals[i];
+    var left = Math.max(g.target - g.saved, 0);
+    cards += '<article class="panel goal-card"><div class="goal-head"><span class="dot" style="background:' + g.color + '"></span>' +
+      "<div><h3>" + escHtml(g.name) + "</h3><p>" + escHtml(g.desc) + "</p></div></div>" +
+      goalBar(g.saved, g.target, g.color) +
+      '<p class="goal-left">' + (left > 0 ? "Kurang " + fmtIDR(left) + " lagi." : "Target tercapai!") + "</p>" +
+      '<div class="deposit-row"><label for="dep-' + g.id + '">Setor (Rp)</label>' +
+      '<input id="dep-' + g.id + '" type="number" min="0" step="50000" placeholder="100000" data-deposit="' + g.id + '">' +
+      '<button class="btn btn-primary" type="button" data-deposit-btn="' + g.id + '">Setor</button></div></article>';
+  }
+  var months = ui.emergencyMonths || 6;
+  var fund = nov.spent * months;
+  var btns = "";
+  var choices = [3, 6, 12];
+  for (var m = 0; m < choices.length; m++) {
+    btns += '<button class="btn' + (months === choices[m] ? " btn-primary" : "") + '" type="button" data-emergency="' + choices[m] + '">' + choices[m] + " bulan</button> ";
+  }
+  var needsCats = ["belanja", "transport", "tagihan", "kesehatan", "pendidikan"];
+  var wantsCats = ["makan", "hiburan", "lainnya"];
+  var needs = 0;
+  var wants = 0;
+  for (var n = 0; n < needsCats.length; n++) needs += nov.byCat[needsCats[n]] || 0;
+  for (var w = 0; w < wantsCats.length; w++) wants += nov.byCat[wantsCats[w]] || 0;
+  var saved = nov.byCat.tabungan || 0;
+  var income = nov.income;
+  return "<h1>Rencana &amp; Tabungan</h1>" +
+    '<p class="lede">Tiga target tabungan keluarga, kalkulator dana darurat, dan perbandingan aturan 50/30/20 dengan kenyataan bulan ' + escHtml(nov.label) + ".</p>" +
+    '<section><h2>Target tabungan</h2><div class="goal-grid">' + cards + "</div></section>" +
+    '<div class="grid-2">' +
+    '<section class="panel"><h2>Kalkulator dana darurat</h2>' +
+    '<p class="panel-sub">Dana darurat ideal = pengeluaran bulanan &times; jumlah bulan. Pengeluaran bulan ini ' + fmtIDR(nov.spent) + ".</p>" +
+    '<div class="btn-row" role="group" aria-label="Pilih jangka dana darurat">' + btns + "</div>" +
+    '<p class="emergency-result" id="emergency-result">Dana darurat ' + months + " bulan: <strong>" + fmtIDR(fund) + "</strong></p>" +
+    '<p class="panel-sub">Dana darurat yang sudah terkumpul ' + fmtIDR(state.goals[0].saved) + " dari target " + fmtIDR(state.goals[0].target) +
+    " — kurang " + fmtIDR(Math.max(state.goals[0].target - state.goals[0].saved, 0)) + ". Setor lewat kartu Dana Darurat di atas.</p></section>" +
+    '<section class="panel"><h2>Aturan 50/30/20 vs kenyataan</h2>' +
+    '<p class="panel-sub">Dari pemasukan ' + fmtIDR(income) + ": 50% kebutuhan, 30% keinginan, 20% tabungan.</p>" +
+    splitCompareRow("Kebutuhan", 50, income > 0 ? (needs / income) * 100 : 0, Math.round(income * 0.5), needs, "#2e7d5b") +
+    splitCompareRow("Keinginan", 30, income > 0 ? (wants / income) * 100 : 0, Math.round(income * 0.3), wants, "#d97706") +
+    splitCompareRow("Tabungan", 20, income > 0 ? (saved / income) * 100 : 0, Math.round(income * 0.2), saved, "#0f766e") +
+    '<p class="panel-sub">Kebutuhan bulan ini ' + fmtPct(income > 0 ? (needs / income) * 100 : 0) + " — di atas target 50%, terutama karena belanja harian dan tagihan. " +
+    "Sisa " + fmtIDR(nov.remaining) + " yang belum terbelanja bisa menutup kekurangan tabungan.</p></section>" +
+    "</div>";
+}
